@@ -8,6 +8,15 @@
 @tailwind utilities;
 
 @layer base {
+  /* Tema escuro permanente (pedido do usuário): o app inteiro nasce escuro. */
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    @apply dark;
+  }
+
   :root {
     /* Change the colors to match the design system */
     --background: 0 0% 100%;
@@ -113,6 +122,113 @@
     padding: 0 !important;
     margin: 0 !important;
   }
+}
+
+/* Superfícies que o app pinta com branco/cinza claro fixo seguem o tema escuro.
+   (CSS puro: o @apply não pode reescrever uma classe que ela mesma referencia.) */
+.dark .bg-white {
+  background-color: hsl(222.2 47.4% 11%);
+}
+.dark .bg-white\/95 {
+  background-color: hsl(222.2 47.4% 11% / 0.95);
+}
+.dark .bg-white\/80 {
+  background-color: hsl(222.2 47.4% 11% / 0.8);
+}
+.dark .bg-white\/60 {
+  background-color: hsl(222.2 47.4% 11% / 0.6);
+}
+.dark .bg-slate-50,
+.dark .bg-slate-100,
+.dark .bg-slate-100\/90 {
+  background-color: hsl(222.2 47.4% 16%);
+}
+.dark .bg-slate-900 {
+  background-color: hsl(222.2 47.4% 6%);
+}
+.dark .border-slate-100 {
+  border-color: hsl(222.2 47.4% 18%);
+}
+.dark .border-slate-200,
+.dark .border-slate-200\/80,
+.dark .border-slate-200\/90 {
+  border-color: hsl(217.2 32.6% 24%);
+}
+.dark .border-slate-300 {
+  border-color: hsl(217.2 32.6% 30%);
+}
+.dark .text-slate-900,
+.dark .text-slate-800 {
+  color: hsl(210 40% 96%);
+}
+.dark .text-slate-700 {
+  color: hsl(213 31% 80%);
+}
+.dark .text-slate-600,
+.dark .text-slate-500 {
+  color: hsl(215.4 25% 67%);
+}
+.dark .hover\:text-slate-900:hover {
+  color: hsl(210 40% 96%);
+}
+.dark .hover\:bg-slate-100\/80:hover,
+.dark .hover\:bg-slate-100:hover,
+.dark .hover\:bg-slate-50:hover {
+  background-color: hsl(222.2 47.4% 16%);
+}
+.dark .bg-indigo-50,
+.dark .bg-indigo-50\/60,
+.dark .hover\:bg-indigo-50:hover {
+  background-color: hsl(243.4 75.4% 18% / 0.6);
+}
+.dark .text-indigo-600,
+.dark .text-indigo-700,
+.dark .hover\:text-indigo-600:hover,
+.dark .hover\:text-indigo-700:hover {
+  color: hsl(217.3 91.2% 76%);
+}
+.dark .group:hover .group-hover\:text-indigo-600 {
+  color: hsl(217.3 91.2% 76%);
+}
+.dark .border-indigo-100,
+.dark .border-indigo-200\/60 {
+  border-color: hsl(243.4 75.4% 26% / 0.7);
+}
+.dark .border-indigo-300,
+.dark .hover\:border-indigo-300:hover {
+  border-color: hsl(243.4 75.4% 34%);
+}
+.dark .bg-indigo-600 {
+  background-color: hsl(243.4 75.4% 52%);
+}
+.dark .focus-within\:ring-indigo-100:focus-within {
+  --tw-ring-color: hsl(243.4 75.4% 26%);
+}
+.dark .hover\:bg-white\/10:hover {
+  background-color: rgb(255 255 255 / 0.1);
+}
+.dark input.bg-white,
+.dark textarea.bg-white {
+  background-color: hsl(222.2 47.4% 11%);
+}
+/* Seleção de texto legível no escuro */
+.dark ::selection {
+  background: rgb(99 102 241 / 0.4);
+}
+/* Scrollbar discreta no tema escuro */
+.dark ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: hsl(222.2 47.4% 20%);
+  border-radius: 8px;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: hsl(222.2 47.4% 28%);
+}
+.dark ::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 @layer utilities {

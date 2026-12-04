@@ -8,6 +8,7 @@ import {
   MessageSquareCode,
   Sparkles,
   GitCompareArrows,
+  GraduationCap,
   Settings as SettingsIcon,
   Menu,
 } from 'lucide-react'
@@ -68,6 +69,18 @@ export default function Layout() {
       to: '/delegacoes',
       label: 'Delegações',
       icon: GitCompareArrows,
+      badge: null,
+    },
+    {
+      to: '/aprendizado',
+      label: 'Aprendizado',
+      icon: GraduationCap,
+      badge: null,
+    },
+    {
+      to: '/cerebros-conectados',
+      label: 'Cérebros Conectados',
+      icon: Network,
       badge: null,
     },
     {
