@@ -31,7 +31,7 @@ export interface BrainDelegation {
   createdAt: string
 }
 
-export type SuggestionType = 'connection' | 'delegation'
+export type SuggestionType = 'connection' | 'delegation' | 'study' | 'expansion' | 'training-plan'
 
 export interface AgentSuggestion {
   id: string
@@ -46,6 +46,67 @@ export interface AgentSuggestion {
   taskDescription?: string
   // For connection:
   connectionLabel?: string
+  // For study suggestions:
+  studyTopicId?: string
+  studyAction?: 'registrar' | 'concluir'
+  // For expansion suggestions (new part to create):
+  expansionModule?: {
+    name: string
+    functionName: string
+    description: string
+    tags: string[]
+    color?: string
+  }
+  // For training plans (topics to create in the indicated modules):
+  planTopics?: { moduleId: string; title: string; level: LearningLevel }[]
+  createdAt: string
+}
+
+// ---------- Aprendizado ----------
+
+export type LearningLevel = 'iniciante' | 'basico' | 'intermediario' | 'avancado'
+
+export type LearningStatus = 'em-andamento' | 'pausado' | 'concluido'
+
+export interface LearningTopic {
+  id: string
+  moduleId: string
+  title: string
+  level: LearningLevel
+  progress: number // 0 a 100
+  sessions: number
+  lastStudiedAt: string | null
+  status: LearningStatus
+  notes?: string
+  createdAt: string
+}
+
+// ---------- Conexão entre cérebros ----------
+
+export interface BrainSnapshot {
+  modules: BrainModule[]
+  connections: BrainConnection[]
+  delegations: BrainDelegation[]
+  learningTopics: LearningTopic[]
+}
+
+export interface LinkedBrain {
+  id: string
+  name: string
+  description: string
+  pairedAt: string
+  state: BrainSnapshot
+}
+
+export interface CrossBrainBridge {
+  id: string
+  fromBrainId: string // 'principal' ou id de um cérebro conectado
+  fromModuleId: string
+  toBrainId: string
+  toModuleId: string
+  taskName: string
+  description: string
+  status: 'ativa' | 'pausada'
   createdAt: string
 }
 
