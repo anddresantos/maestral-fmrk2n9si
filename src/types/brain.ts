@@ -7,6 +7,8 @@ export interface BrainModule {
   description: string
   tags: string[]
   color?: string
+  /** Progresso agregado (0–100) derivado dos temas de estudo vinculados. */
+  progress?: number
   position: {
     x: number
     y: number

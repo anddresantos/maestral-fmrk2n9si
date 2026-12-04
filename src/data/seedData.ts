@@ -219,7 +219,7 @@ export const INITIAL_LEARNING_TOPICS: LearningTopic[] = [
 ]
 
 // Cérebro companheiro de exemplo, criado localmente ao parear (sem rede externa).
-export type CompanionBrainTemplate = Omit<LinkedBrain, 'pairedAt'>
+export type CompanionBrainTemplate = Omit<LinkedBrain, 'pairedAt' | 'lastActiveAt'>
 
 const COMPANION_STATE: BrainSnapshot = {
   modules: [
@@ -309,6 +309,8 @@ export const COMPANION_BRAIN_TEMPLATE: CompanionBrainTemplate = {
   name: 'Cérebro Companheiro',
   description:
     'Cérebro de exemplo pareado localmente: auxilia no gerenciamento do aprendizado, na revisão e no treinamento do cérebro principal.',
+  kind: 'companheiro',
+  origin: 'companheiro',
   state: COMPANION_STATE,
 }
 

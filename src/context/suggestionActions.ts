@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 /** Recursos de que a aplicação de uma sugestão precisa para mutar o cérebro. */
 export interface SuggestionBundle {
   modules: BrainModule[]
+  learningTopics: LearningTopic[]
   setModules: Dispatch<SetStateAction<BrainModule[]>>
   setConnections: Dispatch<SetStateAction<BrainConnection[]>>
   setDelegations: Dispatch<SetStateAction<BrainDelegation[]>>

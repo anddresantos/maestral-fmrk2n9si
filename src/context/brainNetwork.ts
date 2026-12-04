@@ -184,6 +184,102 @@ export function namespaceBrainFile(file: BrainFile, linkedId: string): BrainFile
   }
 }
 
+// ---------- Funções usadas pelo BrainContext ----------
+
+/**
+ * Monta um BrainSnapshot a partir do estado ativo do cérebro.
+ * (Nome antigo do formato era "BrainFile"; o snapshot é a fatia de estado pura.)
+ */
+export function buildSnapshot(
+  state: ActiveBrainState,
+  brainId: string,
+  name: string,
+): BrainSnapshot {
+  return {
+    modules: state.modules,
+    connections: state.connections,
+    delegations: state.delegations,
+    learningTopics: state.learningTopics,
+    suggestions: state.suggestions,
+    settings: state.settings,
+    chatMessages: state.chatMessages,
+  }
+}
+
+/** Baixa o snapshot do cérebro como arquivo .json. */
+export function downloadSnapshot(snapshot: BrainSnapshot, fileName?: string) {
+  const file: BrainFile = {
+    app: 'cerebro-digital',
+    brainId: ACTIVE_BRAIN_ID,
+    name: MAIN_BRAIN_NAME,
+    exportedAt: new Date().toISOString(),
+    version: 1,
+    state: snapshot,
+  }
+  downloadBrainFile(file, fileName)
+}
+
+/**
+ * Lê um arquivo .json do disco e devolve apenas a fatia de estado (BrainSnapshot)
+ * validada — é o que o pareamento/importação precisa.
+ */
+export async function readSnapshotFile(file: File): Promise<BrainSnapshot> {
+  const brainFile = await readBrainFile(file)
+  return brainFile.state
+}
+
+/** Converte um snapshot em um LinkedBrain pronto para entrar na rede local. */
+export function snapshotToLinkedBrain(
+  snapshot: BrainSnapshot,
+  kind: LinkedBrainKind,
+  origin: LinkedBrainKind,
+): LinkedBrain {
+  return {
+    id: `brain-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    name: kind === 'companheiro' ? 'Cérebro Companheiro' : 'Cérebro Importado',
+    description:
+      kind === 'companheiro'
+        ? 'Cérebro companheiro — auxilia no gerenciamento do aprendizado, na revisão e no treinamento do cérebro principal via pontes.'
+        : 'Cérebro pareado por importação — traz seu próprio mapa, temas e histórico para troca via pontes.',
+    kind,
+    origin,
+    pairedAt: new Date().toISOString(),
+    lastActiveAt: new Date().toISOString(),
+    state: snapshot,
+  }
+}
+
+/**
+ * Garante que os ids de um snapshot importado não colidam com os já existentes
+ * no cérebro principal (prefixa todos os ids com o identificador do cérebro).
+ */
+export function namespaceSnapshotState(snapshot: BrainSnapshot, linkedId: string): BrainSnapshot {
+  const p = (id: string) => (id.startsWith(`${linkedId}__`) ? id : `${linkedId}__${id}`)
+  return {
+    modules: snapshot.modules.map((m) => ({ ...m, id: p(m.id) })),
+    connections: snapshot.connections.map((c) => ({
+      ...c,
+      id: p(c.id),
+      fromModuleId: p(c.fromModuleId),
+      toModuleId: p(c.toModuleId),
+    })),
+    delegations: (snapshot.delegations || []).map((d) => ({
+      ...d,
+      id: p(d.id),
+      fromModuleId: p(d.fromModuleId),
+      toModuleId: p(d.toModuleId),
+    })),
+    learningTopics: (snapshot.learningTopics || []).map((t) => ({
+      ...t,
+      id: p(t.id),
+      moduleId: p(t.moduleId),
+    })),
+    suggestions: snapshot.suggestions || [],
+    settings: snapshot.settings,
+    chatMessages: snapshot.chatMessages || [],
+  }
+}
+
 /** Cria uma ponte entre dois cérebros (ex.: "ensaio com o companheiro"). */
 export function buildBridge(
   fromBrainId: string,

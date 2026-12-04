@@ -349,30 +349,40 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // ---------- PAREAMENTO E REDE ----------
   const pairCompanionBrain = () => {
-    const snapshot = buildSnapshot(
-      {
-        modules: COMPANION_BRAIN_TEMPLATE.state.modules,
-        connections: COMPANION_BRAIN_TEMPLATE.state.connections,
-        delegations: [],
-        learningTopics: COMPANION_BRAIN_TEMPLATE.state.learningTopics,
-        suggestions: [],
-        settings: INITIAL_SETTINGS,
-        chatMessages: [],
-      },
-      COMPANION_BRAIN_TEMPLATE.id,
-      COMPANION_BRAIN_TEMPLATE.name,
-    )
-    const linked = snapshotToLinkedBrain(snapshot, 'companheiro', 'companheiro')
-    setLinkedBrains((prev) => (prev.some((b) => b.id === linked.id) ? prev : [...prev, linked]))
+    if (linkedBrains.some((b) => b.id === COMPANION_BRAIN_TEMPLATE.id)) {
+      toast.info('O Cérebro Companheiro já está pareado.')
+      return
+    }
+    const linked: LinkedBrain = {
+      id: COMPANION_BRAIN_TEMPLATE.id,
+      name: COMPANION_BRAIN_TEMPLATE.name,
+      description: COMPANION_BRAIN_TEMPLATE.description,
+      kind: 'companheiro',
+      origin: 'companheiro',
+      pairedAt: new Date().toISOString(),
+      lastActiveAt: new Date().toISOString(),
+      state: COMPANION_BRAIN_TEMPLATE.state,
+    }
+    setLinkedBrains((prev) => [...prev, linked])
     toast.success(`Pareamento feito: ${linked.name} agora faz parte da sua rede.`)
   }
 
   const importBrainFromFile = async (file: File) => {
     try {
-      const snapshot = await readSnapshotFile(file)
-      const namespaced = namespaceSnapshotState(snapshot, snapshot.brainId)
-      const linked = snapshotToLinkedBrain(namespaced, 'importado', 'importado')
-      setLinkedBrains((prev) => (prev.some((b) => b.id === linked.id) ? prev : [...prev, linked]))
+      const state = await readSnapshotFile(file)
+      const namespaced = namespaceSnapshotState(state, `import-${Date.now()}`)
+      const linked: LinkedBrain = {
+        id: namespaced.modules[0]?.id.split('__')[0] || `import-${Date.now()}`,
+        name: `Cérebro Importado (${namespaced.modules.length} partes)`,
+        description:
+          'Cérebro pareado por importação de arquivo .json — traz seu próprio mapa, temas e histórico para troca via pontes.',
+        kind: 'importado',
+        origin: 'importado',
+        pairedAt: new Date().toISOString(),
+        lastActiveAt: new Date().toISOString(),
+        state: namespaced,
+      }
+      setLinkedBrains((prev) => [...prev, linked])
       toast.success(`Cérebro "${linked.name}" importado e pareado!`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Falha ao importar o cérebro.')
@@ -385,7 +395,10 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       activeBrainId,
       activeBrainName,
     )
-    downloadSnapshot(snapshot)
+    downloadSnapshot(
+      snapshot,
+      `cerebro-${activeBrainName}-${new Date().toISOString().slice(0, 10)}.json`,
+    )
     toast.success('Snapshot do cérebro ativo exportado como .json!')
   }
 
@@ -411,7 +424,7 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setLinkedBrains((prev) =>
         prev.map((b) =>
           b.id === activeBrainId
-            ? { ...b, snapshot: stateSnapshot, lastActiveAt: new Date().toISOString() }
+            ? { ...b, state: stateSnapshot, lastActiveAt: new Date().toISOString() }
             : b,
         ),
       )
@@ -435,13 +448,13 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       toast.error('Cérebro não encontrado na rede.')
       return
     }
-    setModules(target.snapshot.state.modules)
-    setConnections(target.snapshot.state.connections)
-    setDelegations(target.snapshot.state.delegations)
-    setLearningTopics(target.snapshot.state.learningTopics || [])
-    setSuggestions(target.snapshot.state.suggestions || [])
-    setSettings(target.snapshot.state.settings || INITIAL_SETTINGS)
-    setChatMessages(target.snapshot.state.chatMessages || [])
+    setModules(target.state.modules)
+    setConnections(target.state.connections)
+    setDelegations(target.state.delegations)
+    setLearningTopics(target.state.learningTopics || [])
+    setSuggestions(target.state.suggestions || [])
+    setSettings(target.state.settings || INITIAL_SETTINGS)
+    setChatMessages(target.state.chatMessages || [])
     setActiveBrainIdState(brainId)
     setLinkedBrains((prev) =>
       prev.map((b) => (b.id === brainId ? { ...b, lastActiveAt: new Date().toISOString() } : b)),
@@ -479,6 +492,7 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const bundle: SuggestionBundle = {
       modules,
+      learningTopics,
       setModules,
       setConnections,
       setDelegations,
@@ -514,6 +528,7 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const bundle: SuggestionBundle = {
       modules,
+      learningTopics,
       setModules,
       setConnections,
       setDelegations,
