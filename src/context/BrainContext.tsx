@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import {
   BrainModule,
   BrainConnection,
@@ -6,6 +6,10 @@ import {
   AgentSuggestion,
   AgentSettings,
   ChatMessage,
+  LearningTopic,
+  BrainSnapshot,
+  LinkedBrain,
+  CrossBrainBridge,
 } from '@/types/brain'
 import {
   INITIAL_MODULES,
@@ -14,31 +18,72 @@ import {
   INITIAL_SUGGESTIONS,
   INITIAL_SETTINGS,
   INITIAL_CHAT,
+  INITIAL_LEARNING_TOPICS,
+  COMPANION_BRAIN_TEMPLATE,
 } from '@/data/seedData'
+import {
+  ACTIVE_BRAIN_ID,
+  ActiveBrainState,
+  STORAGE_KEYS,
+  buildBridge,
+  buildSnapshot,
+  downloadSnapshot,
+  namespaceSnapshotState,
+  readSnapshotFile,
+  snapshotToLinkedBrain,
+} from '@/context/brainNetwork'
 import { analyzeBrainWithRules } from '@/services/aiAgent'
 import { toast } from 'sonner'
+import {
+  applyAcceptedSuggestion,
+  applyEditedSuggestion,
+  SuggestionBundle,
+} from '@/context/suggestionActions'
 
 interface BrainContextType {
+  activeBrainId: string
+  activeBrainName: string
   modules: BrainModule[]
   connections: BrainConnection[]
   delegations: BrainDelegation[]
+  learningTopics: LearningTopic[]
   suggestions: AgentSuggestion[]
   settings: AgentSettings
   chatMessages: ChatMessage[]
   isAgentThinking: boolean
-  // Modules CRUD
+  linkedBrains: LinkedBrain[]
+  bridges: CrossBrainBridge[]
   addModule: (moduleData: Omit<BrainModule, 'id'>) => string
   updateModule: (id: string, moduleData: Partial<BrainModule>) => void
   deleteModule: (id: string) => void
   updateModulePosition: (id: string, position: { x: number; y: number }) => void
-  // Connections CRUD
   addConnection: (fromModuleId: string, toModuleId: string, label?: string) => boolean
   deleteConnection: (id: string) => void
-  // Delegations CRUD
   addDelegation: (delegationData: Omit<BrainDelegation, 'id' | 'createdAt'>) => void
   updateDelegation: (id: string, delegationData: Partial<BrainDelegation>) => void
   deleteDelegation: (id: string) => void
-  // Suggestions Actions
+  addLearningTopic: (topicData: {
+    title: string
+    moduleId: string
+    level?: LearningTopic['level']
+  }) => void
+  registerStudySession: (topicId: string, increment?: number) => void
+  updateLearningTopic: (topicId: string, data: Partial<LearningTopic>) => void
+  completeLearningTopic: (topicId: string) => void
+  deleteLearningTopic: (topicId: string) => void
+  pairCompanionBrain: () => void
+  importBrainFromFile: (file: File) => Promise<void>
+  exportActiveBrain: () => void
+  unpairBrain: (brainId: string) => void
+  setActiveBrain: (brainId: string) => void
+  addBridge: (
+    toBrainId: string,
+    fromModuleId: string,
+    toModuleId: string,
+    purpose: string,
+    label?: string,
+  ) => void
+  removeBridge: (bridgeId: string) => void
   acceptSuggestion: (suggestionId: string) => void
   rejectSuggestion: (suggestionId: string) => void
   editAndAcceptSuggestion: (
@@ -51,116 +96,86 @@ interface BrainContextType {
       description?: string
     },
   ) => void
-  // Settings Actions
   updateSettings: (newSettings: Partial<AgentSettings>) => void
   resetToDefault: () => void
-  // Chat Actions
   sendMessageToAgent: (promptText: string) => Promise<void>
   requestAgentSuggestions: () => Promise<void>
 }
 
-const STORAGE_KEYS = {
-  MODULES: 'cerebro_digital_modules_v1',
-  CONNECTIONS: 'cerebro_digital_connections_v1',
-  DELEGATIONS: 'cerebro_digital_delegations_v1',
-  SUGGESTIONS: 'cerebro_digital_suggestions_v1',
-  SETTINGS: 'cerebro_digital_settings_v1',
-  CHAT: 'cerebro_digital_chat_v1',
-}
-
 const BrainContext = createContext<BrainContextType | undefined>(undefined)
 
+function loadJSON<T>(key: string, fallback: T): T {
+  try {
+    const saved = localStorage.getItem(key)
+    return saved ? (JSON.parse(saved) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function saveJSON(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // storage indisponível: o app segue funcionando apenas em memória
+  }
+}
+
 export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [modules, setModules] = useState<BrainModule[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.MODULES)
-      return saved ? JSON.parse(saved) : INITIAL_MODULES
-    } catch {
-      return INITIAL_MODULES
-    }
-  })
-
-  const [connections, setConnections] = useState<BrainConnection[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.CONNECTIONS)
-      return saved ? JSON.parse(saved) : INITIAL_CONNECTIONS
-    } catch {
-      return INITIAL_CONNECTIONS
-    }
-  })
-
-  const [delegations, setDelegations] = useState<BrainDelegation[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.DELEGATIONS)
-      return saved ? JSON.parse(saved) : INITIAL_DELEGATIONS
-    } catch {
-      return INITIAL_DELEGATIONS
-    }
-  })
-
-  const [suggestions, setSuggestions] = useState<AgentSuggestion[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.SUGGESTIONS)
-      return saved ? JSON.parse(saved) : INITIAL_SUGGESTIONS
-    } catch {
-      return INITIAL_SUGGESTIONS
-    }
-  })
-
-  const [settings, setSettings] = useState<AgentSettings>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.SETTINGS)
-      return saved ? JSON.parse(saved) : INITIAL_SETTINGS
-    } catch {
-      return INITIAL_SETTINGS
-    }
-  })
-
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.CHAT)
-      return saved ? JSON.parse(saved) : INITIAL_CHAT
-    } catch {
-      return INITIAL_CHAT
-    }
-  })
-
+  const [activeBrainId, setActiveBrainIdState] = useState<string>(() =>
+    loadJSON<string>(STORAGE_KEYS.ACTIVE_BRAIN, ACTIVE_BRAIN_ID),
+  )
+  const [modules, setModules] = useState<BrainModule[]>(() =>
+    loadJSON(STORAGE_KEYS.MODULES, INITIAL_MODULES),
+  )
+  const [connections, setConnections] = useState<BrainConnection[]>(() =>
+    loadJSON(STORAGE_KEYS.CONNECTIONS, INITIAL_CONNECTIONS),
+  )
+  const [delegations, setDelegations] = useState<BrainDelegation[]>(() =>
+    loadJSON(STORAGE_KEYS.DELEGATIONS, INITIAL_DELEGATIONS),
+  )
+  const [learningTopics, setLearningTopics] = useState<LearningTopic[]>(() =>
+    loadJSON(STORAGE_KEYS.TOPICS, INITIAL_LEARNING_TOPICS),
+  )
+  const [suggestions, setSuggestions] = useState<AgentSuggestion[]>(() =>
+    loadJSON(STORAGE_KEYS.SUGGESTIONS, INITIAL_SUGGESTIONS),
+  )
+  const [settings, setSettings] = useState<AgentSettings>(() =>
+    loadJSON(STORAGE_KEYS.SETTINGS, INITIAL_SETTINGS),
+  )
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() =>
+    loadJSON(STORAGE_KEYS.CHAT, INITIAL_CHAT),
+  )
+  const [linkedBrains, setLinkedBrains] = useState<LinkedBrain[]>(() =>
+    loadJSON(STORAGE_KEYS.LINKED_BRAINS, []),
+  )
+  const [bridges, setBridges] = useState<CrossBrainBridge[]>(() =>
+    loadJSON(STORAGE_KEYS.BRIDGES, []),
+  )
   const [isAgentThinking, setIsAgentThinking] = useState(false)
 
-  // Sync to LocalStorage
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.MODULES, JSON.stringify(modules))
-  }, [modules])
+  useEffect(() => saveJSON(STORAGE_KEYS.ACTIVE_BRAIN, activeBrainId), [activeBrainId])
+  useEffect(() => saveJSON(STORAGE_KEYS.MODULES, modules), [modules])
+  useEffect(() => saveJSON(STORAGE_KEYS.CONNECTIONS, connections), [connections])
+  useEffect(() => saveJSON(STORAGE_KEYS.DELEGATIONS, delegations), [delegations])
+  useEffect(() => saveJSON(STORAGE_KEYS.TOPICS, learningTopics), [learningTopics])
+  useEffect(() => saveJSON(STORAGE_KEYS.SUGGESTIONS, suggestions), [suggestions])
+  useEffect(() => saveJSON(STORAGE_KEYS.SETTINGS, settings), [settings])
+  useEffect(() => saveJSON(STORAGE_KEYS.CHAT, chatMessages), [chatMessages])
+  useEffect(() => saveJSON(STORAGE_KEYS.LINKED_BRAINS, linkedBrains), [linkedBrains])
+  useEffect(() => saveJSON(STORAGE_KEYS.BRIDGES, bridges), [bridges])
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.CONNECTIONS, JSON.stringify(connections))
-  }, [connections])
+  const activeBrainName =
+    linkedBrains.find((b) => b.id === activeBrainId)?.name || 'Meu Cérebro Digital'
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.DELEGATIONS, JSON.stringify(delegations))
-  }, [delegations])
+  const uid = (prefix: string) =>
+    `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SUGGESTIONS, JSON.stringify(suggestions))
-  }, [suggestions])
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings))
-  }, [settings])
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.CHAT, JSON.stringify(chatMessages))
-  }, [chatMessages])
-
-  // MODULES CRUD
+  // ---------- MÓDULOS ----------
   const addModule = (moduleData: Omit<BrainModule, 'id'>) => {
-    const newId = `mod-${Date.now()}`
-    const newMod: BrainModule = {
-      ...moduleData,
-      id: newId,
-    }
-    setModules((prev) => [...prev, newMod])
-    toast.success(`Módulo "${newMod.name}" criado com sucesso!`)
+    const newId = uid('mod')
+    setModules((prev) => [...prev, { ...moduleData, id: newId }])
+    toast.success(`Módulo "${moduleData.name}" criado com sucesso!`)
     return newId
   }
 
@@ -172,44 +187,42 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const deleteModule = (id: string) => {
     const mod = modules.find((m) => m.id === id)
     setModules((prev) => prev.filter((m) => m.id !== id))
-    // Cascade delete connections and delegations
     setConnections((prev) => prev.filter((c) => c.fromModuleId !== id && c.toModuleId !== id))
     setDelegations((prev) => prev.filter((d) => d.fromModuleId !== id && d.toModuleId !== id))
+    setLearningTopics((prev) => prev.filter((t) => t.moduleId !== id))
     setSuggestions((prev) => prev.filter((s) => s.fromModuleId !== id && s.toModuleId !== id))
-    toast.success(`Módulo "${mod?.name || id}" e suas conexões foram removidos.`)
+    toast.success(`Módulo "${mod?.name || id}" e seus vínculos foram removidos.`)
   }
 
   const updateModulePosition = (id: string, position: { x: number; y: number }) => {
     setModules((prev) => prev.map((m) => (m.id === id ? { ...m, position } : m)))
   }
 
-  // CONNECTIONS CRUD
+  // ---------- CONEXÕES ----------
   const addConnection = (fromModuleId: string, toModuleId: string, label?: string): boolean => {
     if (fromModuleId === toModuleId) {
       toast.error('Não é possível conectar um módulo a ele mesmo.')
       return false
     }
-
     const exists = connections.some(
       (c) =>
         (c.fromModuleId === fromModuleId && c.toModuleId === toModuleId) ||
         (c.fromModuleId === toModuleId && c.toModuleId === fromModuleId),
     )
-
     if (exists) {
       toast.info('Já existe uma linha de conexão entre estes módulos.')
       return false
     }
-
-    const newConn: BrainConnection = {
-      id: `conn-${Date.now()}`,
-      fromModuleId,
-      toModuleId,
-      label: label?.trim() || undefined,
-      createdAt: new Date().toISOString(),
-    }
-
-    setConnections((prev) => [...prev, newConn])
+    setConnections((prev) => [
+      ...prev,
+      {
+        id: uid('conn'),
+        fromModuleId,
+        toModuleId,
+        label: label?.trim() || undefined,
+        createdAt: new Date().toISOString(),
+      },
+    ])
     toast.success('Conexão estabelecida no mapa!')
     return true
   }
@@ -219,16 +232,15 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     toast.info('Conexão removida do mapa.')
   }
 
-  // DELEGATIONS CRUD
+  // ---------- DELEGAÇÕES ----------
   const addDelegation = (delegationData: Omit<BrainDelegation, 'id' | 'createdAt'>) => {
     const newDelegation: BrainDelegation = {
       ...delegationData,
-      id: `del-${Date.now()}`,
+      id: uid('del'),
       createdAt: new Date().toISOString(),
     }
     setDelegations((prev) => [...prev, newDelegation])
 
-    // Se não houver conexão física no mapa entre ambos, conecta automaticamente para consistência
     const hasConn = connections.some(
       (c) =>
         (c.fromModuleId === delegationData.fromModuleId &&
@@ -240,7 +252,7 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setConnections((prev) => [
         ...prev,
         {
-          id: `conn-auto-${Date.now()}`,
+          id: uid('conn-auto'),
           fromModuleId: delegationData.fromModuleId,
           toModuleId: delegationData.toModuleId,
           label: `Delegação: ${delegationData.taskName}`,
@@ -248,7 +260,6 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         },
       ])
     }
-
     toast.success(`Delegação "${newDelegation.taskName}" cadastrada com sucesso!`)
   }
 
@@ -262,65 +273,220 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     toast.info('Delegação removida.')
   }
 
-  // SUGGESTIONS ACTIONS
+  // ---------- APRENDIZADO ----------
+  const addLearningTopic = (topicData: {
+    title: string
+    moduleId: string
+    level?: LearningTopic['level']
+  }) => {
+    const newTopic: LearningTopic = {
+      id: uid('top'),
+      moduleId: topicData.moduleId,
+      title: topicData.title.trim(),
+      level: topicData.level || 'iniciante',
+      progress: 0,
+      sessions: 0,
+      lastStudiedAt: null,
+      status: 'em-andamento',
+      notes: '',
+      createdAt: new Date().toISOString(),
+    }
+    setLearningTopics((prev) => [...prev, newTopic])
+    toast.success(`Tema "${newTopic.title}" adicionado ao aprendizado!`)
+  }
+
+  const registerStudySession = (topicId: string, increment = 8, _ownerModuleId?: string) => {
+    const topic = learningTopics.find((t) => t.id === topicId)
+    setLearningTopics((prev) =>
+      prev.map((t) =>
+        t.id === topicId
+          ? {
+              ...t,
+              lastStudiedAt: new Date().toISOString(),
+              sessions: t.sessions + 1,
+              progress: Math.min(100, t.progress + increment),
+              status: t.progress + increment >= 100 ? 'concluido' : t.status,
+            }
+          : t,
+      ),
+    )
+    // O progresso da parte responsável avança junto com o estudo do tema
+    if (topic) {
+      setModules((prev) =>
+        prev.map((m) =>
+          m.id === topic.moduleId
+            ? { ...m, progress: Math.min(100, (m.progress ?? 0) + increment) }
+            : m,
+        ),
+      )
+    }
+    toast.success('Sessão de estudo registrada! Progresso atualizado.')
+  }
+
+  const updateLearningTopic = (topicId: string, data: Partial<LearningTopic>) => {
+    setLearningTopics((prev) => prev.map((t) => (t.id === topicId ? { ...t, ...data } : t)))
+  }
+
+  const completeLearningTopic = (topicId: string, _ownerModuleId?: string) => {
+    setLearningTopics((prev) =>
+      prev.map((t) =>
+        t.id === topicId
+          ? { ...t, status: 'concluido' as LearningTopic['status'], progress: 100 }
+          : t,
+      ),
+    )
+    const topic = learningTopics.find((t) => t.id === topicId)
+    if (topic) {
+      setModules((prev) => prev.map((m) => (m.id === topic.moduleId ? { ...m, progress: 100 } : m)))
+    }
+    toast.success('Tema concluído! 🎉')
+  }
+
+  const deleteLearningTopic = (topicId: string) => {
+    setLearningTopics((prev) => prev.filter((t) => t.id !== topicId))
+    toast.info('Tema de aprendizado removido.')
+  }
+
+  // ---------- PAREAMENTO E REDE ----------
+  const pairCompanionBrain = () => {
+    const snapshot = buildSnapshot(
+      {
+        modules: COMPANION_BRAIN_TEMPLATE.state.modules,
+        connections: COMPANION_BRAIN_TEMPLATE.state.connections,
+        delegations: [],
+        learningTopics: COMPANION_BRAIN_TEMPLATE.state.learningTopics,
+        suggestions: [],
+        settings: INITIAL_SETTINGS,
+        chatMessages: [],
+      },
+      COMPANION_BRAIN_TEMPLATE.id,
+      COMPANION_BRAIN_TEMPLATE.name,
+    )
+    const linked = snapshotToLinkedBrain(snapshot, 'companheiro', 'companheiro')
+    setLinkedBrains((prev) => (prev.some((b) => b.id === linked.id) ? prev : [...prev, linked]))
+    toast.success(`Pareamento feito: ${linked.name} agora faz parte da sua rede.`)
+  }
+
+  const importBrainFromFile = async (file: File) => {
+    try {
+      const snapshot = await readSnapshotFile(file)
+      const namespaced = namespaceSnapshotState(snapshot, snapshot.brainId)
+      const linked = snapshotToLinkedBrain(namespaced, 'importado', 'importado')
+      setLinkedBrains((prev) => (prev.some((b) => b.id === linked.id) ? prev : [...prev, linked]))
+      toast.success(`Cérebro "${linked.name}" importado e pareado!`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao importar o cérebro.')
+    }
+  }
+
+  const exportActiveBrain = () => {
+    const snapshot = buildSnapshot(
+      { modules, connections, delegations, learningTopics, suggestions, settings, chatMessages },
+      activeBrainId,
+      activeBrainName,
+    )
+    downloadSnapshot(snapshot)
+    toast.success('Snapshot do cérebro ativo exportado como .json!')
+  }
+
+  const unpairBrain = (brainId: string) => {
+    const brain = linkedBrains.find((b) => b.id === brainId)
+    if (!brain) return
+    setBridges((prev) => prev.filter((b) => b.fromBrainId !== brainId && b.toBrainId !== brainId))
+    setLinkedBrains((prev) => prev.filter((b) => b.id !== brainId))
+    if (activeBrainId === brainId) setActiveBrainIdState(ACTIVE_BRAIN_ID)
+    toast.info(`Pareamento com "${brain.name}" desfeito e pontes removidas.`)
+  }
+
+  const setActiveBrain = (brainId: string) => {
+    if (brainId === activeBrainId) return
+
+    // Guarda o estado atual na fatia do cérebro que está saindo
+    if (activeBrainId !== ACTIVE_BRAIN_ID) {
+      const stateSnapshot = buildSnapshot(
+        { modules, connections, delegations, learningTopics, suggestions, settings, chatMessages },
+        activeBrainId,
+        activeBrainName,
+      )
+      setLinkedBrains((prev) =>
+        prev.map((b) =>
+          b.id === activeBrainId
+            ? { ...b, snapshot: stateSnapshot, lastActiveAt: new Date().toISOString() }
+            : b,
+        ),
+      )
+    }
+
+    if (brainId === ACTIVE_BRAIN_ID) {
+      setModules(INITIAL_MODULES)
+      setConnections(INITIAL_CONNECTIONS)
+      setDelegations(INITIAL_DELEGATIONS)
+      setLearningTopics(INITIAL_LEARNING_TOPICS)
+      setSuggestions(INITIAL_SUGGESTIONS)
+      setSettings(INITIAL_SETTINGS)
+      setChatMessages(INITIAL_CHAT)
+      setActiveBrainIdState(ACTIVE_BRAIN_ID)
+      toast.success('Agora você está no seu cérebro principal.')
+      return
+    }
+
+    const target = linkedBrains.find((b) => b.id === brainId)
+    if (!target) {
+      toast.error('Cérebro não encontrado na rede.')
+      return
+    }
+    setModules(target.snapshot.state.modules)
+    setConnections(target.snapshot.state.connections)
+    setDelegations(target.snapshot.state.delegations)
+    setLearningTopics(target.snapshot.state.learningTopics || [])
+    setSuggestions(target.snapshot.state.suggestions || [])
+    setSettings(target.snapshot.state.settings || INITIAL_SETTINGS)
+    setChatMessages(target.snapshot.state.chatMessages || [])
+    setActiveBrainIdState(brainId)
+    setLinkedBrains((prev) =>
+      prev.map((b) => (b.id === brainId ? { ...b, lastActiveAt: new Date().toISOString() } : b)),
+    )
+    toast.success(`Cérebro ativo agora é: ${target.name}`)
+  }
+
+  const addBridge = (
+    toBrainId: string,
+    fromModuleId: string,
+    toModuleId: string,
+    purpose: string,
+    label?: string,
+  ) => {
+    if (!linkedBrains.some((b) => b.id === toBrainId)) {
+      toast.error('Pare um cérebro antes de criar uma ponte.')
+      return
+    }
+    setBridges((prev) => [
+      ...prev,
+      buildBridge(activeBrainId, toBrainId, fromModuleId, toModuleId, purpose, label),
+    ])
+    toast.success('Ponte criada entre os cérebros!')
+  }
+
+  const removeBridge = (bridgeId: string) => {
+    setBridges((prev) => prev.filter((b) => b.id !== bridgeId))
+    toast.info('Ponte removida.')
+  }
+
+  // ---------- SUGESTÕES ----------
   const acceptSuggestion = (suggestionId: string) => {
     const sug = suggestions.find((s) => s.id === suggestionId)
     if (!sug) return
 
-    if (sug.type === 'connection') {
-      // Aplicar conexão automaticamente
-      const hasConn = connections.some(
-        (c) =>
-          (c.fromModuleId === sug.fromModuleId && c.toModuleId === sug.toModuleId) ||
-          (c.fromModuleId === sug.toModuleId && c.toModuleId === sug.fromModuleId),
-      )
-      if (!hasConn) {
-        setConnections((prev) => [
-          ...prev,
-          {
-            id: `conn-${Date.now()}`,
-            fromModuleId: sug.fromModuleId,
-            toModuleId: sug.toModuleId,
-            label: sug.connectionLabel || 'Linha integrada',
-            createdAt: new Date().toISOString(),
-          },
-        ])
-      }
-      toast.success(`Sugestão aceita! Conexão aplicada automaticamente ao mapa.`)
-    } else if (sug.type === 'delegation') {
-      // Aplicar delegação automaticamente
-      const newDel: BrainDelegation = {
-        id: `del-${Date.now()}`,
-        fromModuleId: sug.fromModuleId,
-        toModuleId: sug.toModuleId,
-        taskName: sug.taskName || sug.title,
-        description: sug.taskDescription || sug.text,
-        status: 'ativa',
-        createdAt: new Date().toISOString(),
-      }
-      setDelegations((prev) => [...prev, newDel])
-
-      // Garante também a linha de conexão no mapa
-      const hasConn = connections.some(
-        (c) =>
-          (c.fromModuleId === sug.fromModuleId && c.toModuleId === sug.toModuleId) ||
-          (c.fromModuleId === sug.toModuleId && c.toModuleId === sug.fromModuleId),
-      )
-      if (!hasConn) {
-        setConnections((prev) => [
-          ...prev,
-          {
-            id: `conn-auto-${Date.now()}`,
-            fromModuleId: sug.fromModuleId,
-            toModuleId: sug.toModuleId,
-            label: `Delegação: ${sug.taskName || 'Nova tarefa'}`,
-            createdAt: new Date().toISOString(),
-          },
-        ])
-      }
-      toast.success(`Sugestão aceita! Delegação e linha aplicadas ao cérebro digital.`)
+    const bundle: SuggestionBundle = {
+      modules,
+      setModules,
+      setConnections,
+      setDelegations,
+      setLearningTopics,
+      registerStudySession,
+      completeLearningTopic,
     }
-
+    applyAcceptedSuggestion(sug, bundle)
     setSuggestions((prev) =>
       prev.map((s) => (s.id === suggestionId ? { ...s, status: 'aceita' } : s)),
     )
@@ -346,48 +512,16 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const sug = suggestions.find((s) => s.id === suggestionId)
     if (!sug) return
 
-    const effectiveFrom = customParams.fromModuleId || sug.fromModuleId
-    const effectiveTo = customParams.toModuleId || sug.toModuleId
-
-    if (sug.type === 'connection') {
-      setConnections((prev) => [
-        ...prev,
-        {
-          id: `conn-${Date.now()}`,
-          fromModuleId: effectiveFrom,
-          toModuleId: effectiveTo,
-          label: customParams.labelOrTask || sug.connectionLabel || 'Conexão personalizada',
-          createdAt: new Date().toISOString(),
-        },
-      ])
-      toast.success('Conexão ajustada e aplicada ao mapa!')
-    } else {
-      setDelegations((prev) => [
-        ...prev,
-        {
-          id: `del-${Date.now()}`,
-          fromModuleId: effectiveFrom,
-          toModuleId: effectiveTo,
-          taskName: customParams.labelOrTask || sug.taskName || customParams.title || sug.title,
-          description: customParams.description || sug.taskDescription || sug.text,
-          status: 'ativa',
-          createdAt: new Date().toISOString(),
-        },
-      ])
-      // Garante linha no mapa
-      setConnections((prev) => [
-        ...prev,
-        {
-          id: `conn-${Date.now()}`,
-          fromModuleId: effectiveFrom,
-          toModuleId: effectiveTo,
-          label: `Delegação: ${customParams.labelOrTask || 'Tarefa'}`,
-          createdAt: new Date().toISOString(),
-        },
-      ])
-      toast.success('Delegação ajustada e aplicada com sucesso!')
+    const bundle: SuggestionBundle = {
+      modules,
+      setModules,
+      setConnections,
+      setDelegations,
+      setLearningTopics,
+      registerStudySession,
+      completeLearningTopic,
     }
-
+    applyEditedSuggestion(sug, customParams, bundle)
     setSuggestions((prev) =>
       prev.map((s) =>
         s.id === suggestionId
@@ -402,7 +536,7 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     )
   }
 
-  // SETTINGS ACTIONS
+  // ---------- CONFIGURAÇÕES ----------
   const updateSettings = (newSettings: Partial<AgentSettings>) => {
     setSettings((prev) => ({ ...prev, ...newSettings }))
     toast.success('Configurações do agente salvas!')
@@ -412,19 +546,25 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setModules(INITIAL_MODULES)
     setConnections(INITIAL_CONNECTIONS)
     setDelegations(INITIAL_DELEGATIONS)
+    setLearningTopics(INITIAL_LEARNING_TOPICS)
     setSuggestions(INITIAL_SUGGESTIONS)
     setSettings(INITIAL_SETTINGS)
     setChatMessages(INITIAL_CHAT)
-    localStorage.removeItem(STORAGE_KEYS.MODULES)
-    localStorage.removeItem(STORAGE_KEYS.CONNECTIONS)
-    localStorage.removeItem(STORAGE_KEYS.DELEGATIONS)
-    localStorage.removeItem(STORAGE_KEYS.SUGGESTIONS)
-    localStorage.removeItem(STORAGE_KEYS.SETTINGS)
-    localStorage.removeItem(STORAGE_KEYS.CHAT)
+    ;(
+      [
+        STORAGE_KEYS.MODULES,
+        STORAGE_KEYS.CONNECTIONS,
+        STORAGE_KEYS.DELEGATIONS,
+        STORAGE_KEYS.TOPICS,
+        STORAGE_KEYS.SUGGESTIONS,
+        STORAGE_KEYS.SETTINGS,
+        STORAGE_KEYS.CHAT,
+      ] as const
+    ).forEach((k) => localStorage.removeItem(k))
     toast.success('Cérebro digital restaurado para o exemplo original!')
   }
 
-  // CHAT ACTIONS
+  // ---------- CHAT ----------
   const sendMessageToAgent = async (promptText: string) => {
     if (!promptText.trim()) return
 
@@ -434,11 +574,8 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       text: promptText,
       timestamp: new Date().toISOString(),
     }
-
     setChatMessages((prev) => [...prev, userMsg])
     setIsAgentThinking(true)
-
-    // Simula tempo de raciocínio da lógica de regras local (UX suave)
     await new Promise((resolve) => setTimeout(resolve, 600))
 
     const { replyText, newSuggestions } = analyzeBrainWithRules(
@@ -448,6 +585,7 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       delegations,
       settings,
       suggestions,
+      learningTopics,
     )
 
     if (newSuggestions.length > 0) {
@@ -461,48 +599,75 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       timestamp: new Date().toISOString(),
       suggestionIds: newSuggestions.map((s) => s.id),
     }
-
     setChatMessages((prev) => [...prev, agentMsg])
     setIsAgentThinking(false)
   }
 
   const requestAgentSuggestions = async () => {
     await sendMessageToAgent(
-      'Por favor, faça uma análise geral e sugira novas conexões e delegações para o meu cérebro digital.',
+      'Por favor, analise meu cérebro e sugira temas de estudo, expansões e um plano de treinamento com o Cérebro Companheiro.',
     )
   }
 
-  return (
-    <BrainContext.Provider
-      value={{
-        modules,
-        connections,
-        delegations,
-        suggestions,
-        settings,
-        chatMessages,
-        isAgentThinking,
-        addModule,
-        updateModule,
-        deleteModule,
-        updateModulePosition,
-        addConnection,
-        deleteConnection,
-        addDelegation,
-        updateDelegation,
-        deleteDelegation,
-        acceptSuggestion,
-        rejectSuggestion,
-        editAndAcceptSuggestion,
-        updateSettings,
-        resetToDefault,
-        sendMessageToAgent,
-        requestAgentSuggestions,
-      }}
-    >
-      {children}
-    </BrainContext.Provider>
+  const value = useMemo(
+    () => ({
+      activeBrainId,
+      activeBrainName,
+      modules,
+      connections,
+      delegations,
+      learningTopics,
+      suggestions,
+      settings,
+      chatMessages,
+      isAgentThinking,
+      linkedBrains,
+      bridges,
+      addModule,
+      updateModule,
+      deleteModule,
+      updateModulePosition,
+      addConnection,
+      deleteConnection,
+      addDelegation,
+      updateDelegation,
+      deleteDelegation,
+      addLearningTopic,
+      registerStudySession,
+      updateLearningTopic,
+      completeLearningTopic,
+      deleteLearningTopic,
+      pairCompanionBrain,
+      importBrainFromFile,
+      exportActiveBrain,
+      unpairBrain,
+      setActiveBrain,
+      addBridge,
+      removeBridge,
+      acceptSuggestion,
+      rejectSuggestion,
+      editAndAcceptSuggestion,
+      updateSettings,
+      resetToDefault,
+      sendMessageToAgent,
+      requestAgentSuggestions,
+    }),
+    [
+      activeBrainId,
+      modules,
+      connections,
+      delegations,
+      learningTopics,
+      suggestions,
+      settings,
+      chatMessages,
+      isAgentThinking,
+      linkedBrains,
+      bridges,
+    ],
   )
+
+  return <BrainContext.Provider value={value}>{children}</BrainContext.Provider>
 }
 
 export function useBrain() {

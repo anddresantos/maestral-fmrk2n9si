@@ -88,26 +88,39 @@ export interface BrainSnapshot {
   connections: BrainConnection[]
   delegations: BrainDelegation[]
   learningTopics: LearningTopic[]
+  // Campos opcionais preservados em export/import e troca de cérebro ativo
+  suggestions?: AgentSuggestion[]
+  settings?: AgentSettings
+  chatMessages?: ChatMessage[]
 }
+
+export type LinkedBrainKind = 'companheiro' | 'importado'
 
 export interface LinkedBrain {
   id: string
   name: string
   description: string
+  kind: LinkedBrainKind
+  origin: 'companheiro' | 'importado'
   pairedAt: string
+  lastActiveAt?: string
   state: BrainSnapshot
 }
 
 export interface CrossBrainBridge {
   id: string
-  fromBrainId: string // 'principal' ou id de um cérebro conectado
+  fromBrainId: string // 'main' (cérebro principal) ou id de um cérebro conectado
   fromModuleId: string
   toBrainId: string
   toModuleId: string
-  taskName: string
-  description: string
+  purpose: string // ex.: 'ensaio' (treinar um tema com o companheiro), 'expansao'
+  label?: string
+  taskName?: string
+  description?: string
   status: 'ativa' | 'pausada'
   createdAt: string
+  lastExchangeAt?: string
+  exchanges?: number
 }
 
 export interface AgentSettings {

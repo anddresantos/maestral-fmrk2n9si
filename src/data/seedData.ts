@@ -5,7 +5,12 @@ import {
   AgentSuggestion,
   AgentSettings,
   ChatMessage,
+  LearningTopic,
+  BrainSnapshot,
+  LinkedBrain,
 } from '@/types/brain'
+
+const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString()
 
 export const INITIAL_MODULES: BrainModule[] = [
   {
@@ -148,6 +153,163 @@ export const INITIAL_SETTINGS: AgentSettings = {
   style: 'detalhado',
   autoAnalyzeOnOpen: true,
   suggestionSensitivity: 'alta',
+}
+
+export const INITIAL_LEARNING_TOPICS: LearningTopic[] = [
+  {
+    id: 'top-1',
+    moduleId: 'mod-analise',
+    title: 'Leitura ativa e método Cornell de anotações',
+    level: 'intermediario',
+    progress: 55,
+    sessions: 8,
+    lastStudiedAt: daysAgo(2),
+    status: 'em-andamento',
+    notes: 'Praticar o resumo por tópicos após cada leitura longa.',
+    createdAt: daysAgo(30),
+  },
+  {
+    id: 'top-2',
+    moduleId: 'mod-memoria',
+    title: 'Repetição espaçada e cartões de memorização',
+    level: 'basico',
+    progress: 25,
+    sessions: 3,
+    lastStudiedAt: daysAgo(1),
+    status: 'em-andamento',
+    notes: 'Revisar o baralho de cartões três vezes por semana.',
+    createdAt: daysAgo(20),
+  },
+  {
+    id: 'top-3',
+    moduleId: 'mod-execucao',
+    title: 'Rotinas de execução e construção de hábitos',
+    level: 'iniciante',
+    progress: 10,
+    sessions: 1,
+    lastStudiedAt: daysAgo(15),
+    status: 'pausado',
+    notes: 'Tema pausado para retomar depois do projeto atual.',
+    createdAt: daysAgo(25),
+  },
+  {
+    id: 'top-4',
+    moduleId: 'mod-criatividade',
+    title: 'Brainstorming lateral e associações distantes',
+    level: 'iniciante',
+    progress: 5,
+    sessions: 0,
+    lastStudiedAt: null,
+    status: 'em-andamento',
+    notes: 'Nenhuma sessão registrada ainda: tema recém-criado.',
+    createdAt: daysAgo(5),
+  },
+  {
+    id: 'top-5',
+    moduleId: 'mod-percepcao',
+    title: 'Curadoria de fontes e leitura rápida',
+    level: 'avancado',
+    progress: 80,
+    sessions: 14,
+    lastStudiedAt: daysAgo(21),
+    status: 'em-andamento',
+    notes: 'Tema avançado que esfriou: falta retomar a prática semanal.',
+    createdAt: daysAgo(60),
+  },
+]
+
+// Cérebro companheiro de exemplo, criado localmente ao parear (sem rede externa).
+export type CompanionBrainTemplate = Omit<LinkedBrain, 'pairedAt'>
+
+const COMPANION_STATE: BrainSnapshot = {
+  modules: [
+    {
+      id: 'cmp-ensaio',
+      name: 'Sala de Ensaio',
+      functionName: 'Revisão e Simulação de Conhecimentos',
+      description:
+        'Espaço onde os conceitos do cérebro principal são testados em perguntas, simulados e desafios antes de virarem aprendizado consolidado.',
+      tags: ['Ensaio', 'Revisão', 'Simulação'],
+      color: '#0d9488',
+      position: { x: 120, y: 120 },
+    },
+    {
+      id: 'cmp-tutor',
+      name: 'Tutor de Repetição',
+      functionName: 'Agendamento de Revisões Espaçadas',
+      description:
+        'Calcula quando cada tema de aprendizado deve ser revisitado e dispara sessões curtas de reforço para o conhecimento não esfriar.',
+      tags: ['Rotina', 'Memória'],
+      color: '#2563eb',
+      position: { x: 420, y: 100 },
+    },
+    {
+      id: 'cmp-observador',
+      name: 'Observador Externo',
+      functionName: 'Diagnóstico e Feedback de Estudo',
+      description:
+        'Avalia o desempenho do cérebro principal, aponta pontos cegos e indica onde treinar mais para expandir o mapa.',
+      tags: ['Feedback', 'Diagnóstico'],
+      color: '#d97706',
+      position: { x: 140, y: 380 },
+    },
+    {
+      id: 'cmp-diario',
+      name: 'Diário de Treino',
+      functionName: 'Registro de Sessões e Progresso',
+      description:
+        'Guarda o histórico de sessões de estudo, acertos e erros para acompanhar a evolução do treinamento ao longo do tempo.',
+      tags: ['Histórico', 'Progresso'],
+      color: '#7c3aed',
+      position: { x: 460, y: 360 },
+    },
+  ],
+  connections: [
+    {
+      id: 'cmp-conn-1',
+      fromModuleId: 'cmp-ensaio',
+      toModuleId: 'cmp-tutor',
+      label: 'Temas prontos para revisar',
+      createdAt: daysAgo(1),
+    },
+    {
+      id: 'cmp-conn-2',
+      fromModuleId: 'cmp-observador',
+      toModuleId: 'cmp-ensaio',
+      label: 'Pontos cegos a treinar',
+      createdAt: daysAgo(1),
+    },
+    {
+      id: 'cmp-conn-3',
+      fromModuleId: 'cmp-tutor',
+      toModuleId: 'cmp-diario',
+      label: 'Sessões concluídas',
+      createdAt: daysAgo(1),
+    },
+  ],
+  delegations: [],
+  learningTopics: [
+    {
+      id: 'cmp-top-1',
+      moduleId: 'cmp-ensaio',
+      title: 'Técnicas de simulação e perguntas ativas',
+      level: 'intermediario',
+      progress: 40,
+      sessions: 4,
+      lastStudiedAt: daysAgo(1),
+      status: 'em-andamento',
+      notes: 'Companheiro treina o cérebro principal por meio de ensaios.',
+      createdAt: daysAgo(15),
+    },
+  ],
+}
+
+export const COMPANION_BRAIN_TEMPLATE: CompanionBrainTemplate = {
+  id: 'brain-companheiro',
+  name: 'Cérebro Companheiro',
+  description:
+    'Cérebro de exemplo pareado localmente: auxilia no gerenciamento do aprendizado, na revisão e no treinamento do cérebro principal.',
+  state: COMPANION_STATE,
 }
 
 export const INITIAL_CHAT: ChatMessage[] = [
