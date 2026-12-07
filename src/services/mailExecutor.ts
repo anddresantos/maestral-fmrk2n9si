@@ -8,6 +8,7 @@ import {
   MailReceipt,
 } from '@/types/brain'
 import { analyzeBrainWithRules } from '@/services/aiAgent'
+import { buildBrainStatusText } from '@/services/mailStatus'
 import {
   MAIL_MAX_CHARS,
   ParsedLetter,
@@ -240,6 +241,16 @@ function pedirSugestao(
   }
 }
 
+/** Não altera o estado: o recibo traz um resumo copiável do cérebro. */
+function consultarEstado(state: MailboxState): ActionOutcome {
+  const resumo = buildBrainStatusText(state)
+  return {
+    ok: true,
+    resumo,
+    aprendizado: 'Consultei o estado atual do cérebro para o carteiro; nada foi alterado.',
+  }
+}
+
 function runAction(
   letter: ParsedLetter,
   state: MailboxState,
@@ -257,6 +268,8 @@ function runAction(
       return registrarEstudo(state, p)
     case 'pedir_sugestao':
       return pedirSugestao(state, p, settings)
+    case 'consultar_estado':
+      return consultarEstado(state)
   }
 }
 

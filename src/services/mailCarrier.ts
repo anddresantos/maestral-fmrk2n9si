@@ -12,6 +12,7 @@ export const MAIL_ACTIONS = [
   'delegar',
   'registrar_estudo',
   'pedir_sugestao',
+  'consultar_estado',
 ] as const
 
 export type MailAction = (typeof MAIL_ACTIONS)[number]
@@ -22,6 +23,7 @@ export const MAIL_ACTION_LABELS: Record<MailAction, string> = {
   delegar: 'Delegar tarefa',
   registrar_estudo: 'Registrar estudo',
   pedir_sugestao: 'Pedir sugestão',
+  consultar_estado: 'Consultar estado',
 }
 
 /** Campos de "parametros" por ação. */
@@ -31,6 +33,7 @@ export const MAIL_FIELDS: Record<MailAction, { required: string[]; optional: str
   delegar: { required: ['moduloOrigem', 'moduloDestino', 'funcao'], optional: [] },
   registrar_estudo: { required: ['topico'], optional: ['conteudo', 'modulo'] },
   pedir_sugestao: { required: ['assunto'], optional: [] },
+  consultar_estado: { required: [], optional: [] },
 }
 
 export const MAIL_EXAMPLES: Record<MailAction, object> = {
@@ -75,6 +78,11 @@ export const MAIL_EXAMPLES: Record<MailAction, object> = {
     parametros: {
       assunto: 'Como organizar minha rotina de estudos?',
     },
+  },
+  consultar_estado: {
+    remetente: 'ollama',
+    acao: 'consultar_estado',
+    parametros: {},
   },
 }
 
@@ -149,12 +157,16 @@ export function validateLetter(value: unknown, allowedSenders: string[]): Letter
     return fail(`ação "${acao}" desconhecida. Ações válidas: ${MAIL_ACTIONS.join(', ')}.`)
   }
 
-  const paramsRaw = value.parametros
+  const spec = MAIL_FIELDS[acao]
+  // Ações sem campos obrigatórios aceitam "parametros" omitido ou vazio.
+  const paramsRaw =
+    spec.required.length === 0 && (value.parametros === undefined || value.parametros === null)
+      ? {}
+      : value.parametros
   if (!isPlainObject(paramsRaw)) {
     return fail('campo "parametros" ausente ou não é um objeto JSON.')
   }
 
-  const spec = MAIL_FIELDS[acao]
   const parametros: Record<string, string> = {}
   for (const campo of spec.required) {
     const v = paramsRaw[campo]

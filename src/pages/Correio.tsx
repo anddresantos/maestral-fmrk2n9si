@@ -1,5 +1,5 @@
 import { ChangeEvent, useEffect, useState } from 'react'
-import { Mail, Trash2, Sparkles } from 'lucide-react'
+import { Copy, Mail, Trash2, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { useBrain } from '@/context/BrainContext'
 import { MailReceipt } from '@/types/brain'
@@ -44,6 +44,15 @@ export default function Correio() {
       toast.success(`Arquivo "${file.name}" carregado na caixa de entrada.`)
     } catch {
       toast.error('Não foi possível ler o arquivo.')
+    }
+  }
+
+  const copyStatus = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success('Resumo do cérebro copiado. Cole na conversa com o Ollama.')
+    } catch {
+      toast.error('Não foi possível copiar. Selecione o texto e copie manualmente.')
     }
   }
 
@@ -149,7 +158,20 @@ export default function Correio() {
                       remetente: {r.remetente} · ação: {actionLabel(r.acao)}
                     </span>
                   </div>
-                  <p className="text-sm text-slate-900">{r.resumo}</p>
+                  <p className="text-sm text-slate-900 whitespace-pre-line">{r.resumo}</p>
+                  {r.status === 'executado' && r.acao === 'consultar_estado' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      aria-label="Copiar resumo do cérebro"
+                      onClick={() => copyStatus(r.resumo)}
+                    >
+                      <Copy className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                      Copiar resumo
+                    </Button>
+                  )}
                   <p className="text-xs text-slate-500">
                     <span className="font-semibold text-slate-700">Aprendizado:</span>{' '}
                     {r.aprendizado}
