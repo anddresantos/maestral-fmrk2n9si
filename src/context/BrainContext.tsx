@@ -10,6 +10,7 @@ import {
   BrainSnapshot,
   LinkedBrain,
   CrossBrainBridge,
+  MailReceipt,
 } from '@/types/brain'
 import {
   INITIAL_MODULES,
@@ -33,6 +34,8 @@ import {
   snapshotToLinkedBrain,
 } from '@/context/brainNetwork'
 import { analyzeBrainWithRules } from '@/services/aiAgent'
+import { MAIL_MEMORY_LIMIT, executeMailbox } from '@/services/mailExecutor'
+import { getAllowedSenders } from '@/services/mailCarrier'
 import { toast } from 'sonner'
 import {
   applyAcceptedSuggestion,
@@ -53,6 +56,7 @@ interface BrainContextType {
   isAgentThinking: boolean
   linkedBrains: LinkedBrain[]
   bridges: CrossBrainBridge[]
+  mailMemory: MailReceipt[]
   addModule: (moduleData: Omit<BrainModule, 'id'>) => string
   updateModule: (id: string, moduleData: Partial<BrainModule>) => void
   deleteModule: (id: string) => void
@@ -100,6 +104,7 @@ interface BrainContextType {
   resetToDefault: () => void
   sendMessageToAgent: (promptText: string) => Promise<void>
   requestAgentSuggestions: () => Promise<void>
+  processInbox: (text: string) => MailReceipt[]
 }
 
 const BrainContext = createContext<BrainContextType | undefined>(undefined)
@@ -152,6 +157,9 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [bridges, setBridges] = useState<CrossBrainBridge[]>(() =>
     loadJSON(STORAGE_KEYS.BRIDGES, []),
   )
+  const [mailMemory, setMailMemory] = useState<MailReceipt[]>(() =>
+    loadJSON<MailReceipt[]>(STORAGE_KEYS.MAIL_MEMORY, []),
+  )
   const [isAgentThinking, setIsAgentThinking] = useState(false)
 
   useEffect(() => saveJSON(STORAGE_KEYS.ACTIVE_BRAIN, activeBrainId), [activeBrainId])
@@ -164,6 +172,7 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => saveJSON(STORAGE_KEYS.CHAT, chatMessages), [chatMessages])
   useEffect(() => saveJSON(STORAGE_KEYS.LINKED_BRAINS, linkedBrains), [linkedBrains])
   useEffect(() => saveJSON(STORAGE_KEYS.BRIDGES, bridges), [bridges])
+  useEffect(() => saveJSON(STORAGE_KEYS.MAIL_MEMORY, mailMemory), [mailMemory])
 
   const activeBrainName =
     linkedBrains.find((b) => b.id === activeBrainId)?.name || 'Meu Cérebro Digital'
@@ -579,6 +588,35 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     toast.success('Cérebro digital restaurado para o exemplo original!')
   }
 
+  // ---------- CORREIO (cartas da IA carteiro) ----------
+  const processInbox = (text: string): MailReceipt[] => {
+    const result = executeMailbox(
+      text,
+      getAllowedSenders(settings),
+      { modules, connections, delegations, learningTopics, suggestions },
+      settings,
+    )
+    setModules(result.state.modules)
+    setConnections(result.state.connections)
+    setDelegations(result.state.delegations)
+    setLearningTopics(result.state.learningTopics)
+    setSuggestions(result.state.suggestions)
+
+    const executed = result.receipts.filter((r) => r.status === 'executado')
+    if (executed.length > 0) {
+      setMailMemory((prev) => [...executed, ...prev].slice(0, MAIL_MEMORY_LIMIT))
+    }
+    if (result.receipts.length === 0) {
+      toast.info('Nenhuma carta encontrada no texto colado.')
+    } else {
+      const refused = result.receipts.length - executed.length
+      toast.success(
+        `${executed.length} carta(s) executada(s)${refused > 0 ? `, ${refused} recusada(s)` : ''}.`,
+      )
+    }
+    return result.receipts
+  }
+
   // ---------- CHAT ----------
   const sendMessageToAgent = async (promptText: string) => {
     if (!promptText.trim()) return
@@ -601,6 +639,7 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       settings,
       suggestions,
       learningTopics,
+      mailMemory,
     )
 
     if (newSuggestions.length > 0) {
@@ -666,6 +705,8 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       resetToDefault,
       sendMessageToAgent,
       requestAgentSuggestions,
+      mailMemory,
+      processInbox,
     }),
     [
       activeBrainId,
@@ -679,6 +720,7 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isAgentThinking,
       linkedBrains,
       bridges,
+      mailMemory,
     ],
   )
 

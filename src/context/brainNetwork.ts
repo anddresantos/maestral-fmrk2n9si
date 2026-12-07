@@ -23,6 +23,7 @@ export const STORAGE_KEYS = {
   LINKED_BRAINS: 'cerebro_digital_linked_brains_v1',
   BRIDGES: 'cerebro_digital_cross_bridges_v1',
   ACTIVE_BRAIN: 'cerebro_digital_active_brain_id_v1',
+  MAIL_MEMORY: 'cerebro_digital_mail_memory_v1',
 }
 
 export const ACTIVE_BRAIN_ID = 'main'

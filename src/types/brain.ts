@@ -129,6 +129,8 @@ export interface AgentSettings {
   style: AgentStyle
   autoAnalyzeOnOpen: boolean
   suggestionSensitivity: 'alta' | 'media' | 'baixa'
+  /** Remetentes permitidos no Correio (minúsculas). Padrão: ['ollama']. */
+  allowedSenders?: string[]
 }
 
 export interface ChatMessage {
@@ -137,4 +139,17 @@ export interface ChatMessage {
   text: string
   timestamp: string
   suggestionIds?: string[]
+}
+
+// ---------- Correio (cartas da IA carteiro) ----------
+
+/** Recibo de uma carta. Só as cartas executadas viram memória do agente. */
+export interface MailReceipt {
+  id: string
+  createdAt: string
+  remetente: string
+  acao: string
+  status: 'executado' | 'recusado'
+  resumo: string
+  aprendizado: string
 }

@@ -8,14 +8,18 @@ import {
   ShieldCheck,
   Check,
   HelpCircle,
+  Mail,
 } from 'lucide-react'
 import { useBrain } from '@/context/BrainContext'
 import { AgentStyle } from '@/types/brain'
+import { getAllowedSenders, parseSenderList } from '@/services/mailCarrier'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { Input } from '@/components/ui/input'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,6 +38,17 @@ export default function Settings() {
   const [selectedStyle, setSelectedStyle] = useState<AgentStyle>(settings.style)
   const [autoAnalyze, setAutoAnalyze] = useState(settings.autoAnalyzeOnOpen)
   const [sensitivity, setSensitivity] = useState(settings.suggestionSensitivity)
+  const [senders, setSenders] = useState(() => getAllowedSenders(settings).join(', '))
+
+  const handleSaveSenders = () => {
+    const list = parseSenderList(senders)
+    if (list.length === 0) {
+      toast.error('Informe ao menos um remetente.')
+      return
+    }
+    setSenders(list.join(', '))
+    updateSettings({ allowedSenders: list })
+  }
 
   useEffect(() => {
     document.title = 'Configurações | Agente de Integração Cerebral'
@@ -203,6 +218,47 @@ export default function Settings() {
               </div>
               <ShieldCheck className="h-6 w-6 text-emerald-600 shrink-0" aria-hidden="true" />
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Remetentes permitidos do Correio */}
+        <Card className="border-slate-200 shadow-xs">
+          <CardHeader className="p-6 pb-4">
+            <div className="flex items-center gap-2">
+              <Mail className="h-5 w-5 text-indigo-600" aria-hidden="true" />
+              <CardTitle className="text-base font-bold text-slate-900">
+                Remetentes do Correio
+              </CardTitle>
+            </div>
+            <CardDescription className="text-xs text-slate-500">
+              Só são executadas as cartas cujo remetente está nesta lista. Separe os nomes por
+              vírgula.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="p-6 pt-0 space-y-3">
+            <Label htmlFor="allowed-senders">Remetentes permitidos</Label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Input
+                id="allowed-senders"
+                value={senders}
+                onChange={(e) => setSenders(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                className="sm:flex-1"
+                aria-describedby="allowed-senders-help"
+              />
+              <Button
+                type="button"
+                onClick={handleSaveSenders}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white"
+              >
+                Salvar remetentes
+              </Button>
+            </div>
+            <p id="allowed-senders-help" className="text-xs text-slate-500">
+              Padrão: ollama. Os nomes não diferenciam maiúsculas de minúsculas.
+            </p>
           </CardContent>
         </Card>
 

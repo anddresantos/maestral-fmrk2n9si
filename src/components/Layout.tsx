@@ -10,6 +10,7 @@ import {
   GitCompareArrows,
   GraduationCap,
   Settings as SettingsIcon,
+  Mail,
   Menu,
 } from 'lucide-react'
 import { useBrain } from '@/context/BrainContext'
@@ -81,6 +82,12 @@ export default function Layout() {
       to: '/cerebros-conectados',
       label: 'Cérebros Conectados',
       icon: Network,
+      badge: null,
+    },
+    {
+      to: '/correio',
+      label: 'Correio',
+      icon: Mail,
       badge: null,
     },
     {

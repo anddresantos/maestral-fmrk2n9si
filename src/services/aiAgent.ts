@@ -6,7 +6,9 @@ import {
   AgentSettings,
   LearningTopic,
   LearningLevel,
+  MailReceipt,
 } from '@/types/brain'
+import { describeMailHabits } from '@/services/mailCarrier'
 
 interface RuleAnalysisResult {
   replyText: string
@@ -43,6 +45,7 @@ export function analyzeBrainWithRules(
   settings: AgentSettings,
   existingSuggestions: AgentSuggestion[],
   learningTopics: LearningTopic[] = [],
+  mailMemory: MailReceipt[] = [],
 ): RuleAnalysisResult {
   const isDirect = settings.style === 'direto'
   const lowerPrompt = prompt.toLowerCase()
@@ -389,6 +392,12 @@ export function analyzeBrainWithRules(
 
       replyText = `${analysisOpening}\n\n${explanations}\n\nAdicionei essas recomendações na sua fila de Sugestões. Lá você pode aceitar cada uma para aplicar na hora, ou personalizar os detalhes antes de aplicar.`
     }
+  }
+
+  // Memória do Correio: o agente menciona o padrão de pedidos feitos pela IA carteiro
+  const mailHabit = describeMailHabits(mailMemory)
+  if (mailHabit) {
+    replyText = `${replyText}\n\n${mailHabit}`
   }
 
   return {
