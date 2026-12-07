@@ -64,7 +64,7 @@ function criarModulo(state: MailboxState, p: ParsedLetter['parametros']): Action
     id: newId('mod'),
     name: p.nome,
     functionName: p.funcao,
-    description: p.descricao,
+    description: p.descricao ?? '',
     tags: [],
     position: { x: 80 + (idx % 4) * 240, y: 80 + Math.floor(idx / 4) * 180 },
   }

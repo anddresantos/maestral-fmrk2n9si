@@ -26,7 +26,7 @@ export const MAIL_ACTION_LABELS: Record<MailAction, string> = {
 
 /** Campos de "parametros" por ação. */
 export const MAIL_FIELDS: Record<MailAction, { required: string[]; optional: string[] }> = {
-  criar_modulo: { required: ['nome', 'funcao', 'descricao'], optional: [] },
+  criar_modulo: { required: ['nome', 'funcao'], optional: ['descricao'] },
   conectar: { required: ['moduloOrigem', 'moduloDestino'], optional: ['rotulo'] },
   delegar: { required: ['moduloOrigem', 'moduloDestino', 'funcao'], optional: [] },
   registrar_estudo: { required: ['topico'], optional: ['conteudo', 'modulo'] },
