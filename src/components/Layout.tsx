@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Settings as SettingsIcon,
   Mail,
+  Cpu,
   Menu,
 } from 'lucide-react'
 import { useBrain } from '@/context/BrainContext'
@@ -88,6 +89,12 @@ export default function Layout() {
       to: '/correio',
       label: 'Correio',
       icon: Mail,
+      badge: null,
+    },
+    {
+      to: '/motor',
+      label: 'Motor',
+      icon: Cpu,
       badge: null,
     },
     {

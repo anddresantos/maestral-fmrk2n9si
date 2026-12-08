@@ -34,7 +34,12 @@ import {
   snapshotToLinkedBrain,
 } from '@/context/brainNetwork'
 import { analyzeBrainWithRules } from '@/services/aiAgent'
-import { MAIL_MEMORY_LIMIT, executeMailbox, MailboxState } from '@/services/mailExecutor'
+import {
+  MAIL_MEMORY_LIMIT,
+  executeMailbox,
+  MailboxResult,
+  MailboxState,
+} from '@/services/mailExecutor'
 import { getAllowedSenders } from '@/services/mailCarrier'
 import { syncRemoteMailbox } from '@/services/correioRemoto'
 import { toast } from 'sonner'
@@ -106,6 +111,7 @@ interface BrainContextType {
   sendMessageToAgent: (promptText: string) => Promise<void>
   requestAgentSuggestions: () => Promise<void>
   processInbox: (text: string) => MailReceipt[]
+  runMailbox: (text: string) => MailboxResult
   syncCorreio: () => Promise<MailReceipt[]>
 }
 
@@ -591,7 +597,9 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }
 
   // ---------- CORREIO (cartas da IA carteiro) ----------
-  const processInbox = (text: string): MailReceipt[] => {
+  // Executa um lote de cartas no estado atual. Usado pela página Correio
+  // (processInbox) e pelo Motor (/motor), que precisa do estado resultante.
+  const runMailbox = (text: string): MailboxResult => {
     const result = executeMailbox(
       text,
       getAllowedSenders(settings),
@@ -616,8 +624,10 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         `${executed.length} carta(s) executada(s)${refused > 0 ? `, ${refused} recusada(s)` : ''}.`,
       )
     }
-    return result.receipts
+    return result
   }
+
+  const processInbox = (text: string): MailReceipt[] => runMailbox(text).receipts
 
   // ---------- CORREIO REMOTO (cartas entregues por HTTP) ----------
   const syncCorreio = async (): Promise<MailReceipt[]> => {
@@ -735,6 +745,7 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       requestAgentSuggestions,
       mailMemory,
       processInbox,
+      runMailbox,
       syncCorreio,
     }),
     [

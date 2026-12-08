@@ -16,6 +16,7 @@ import Delegations from './pages/Delegations'
 import Aprendizado from './pages/Aprendizado'
 import CerebrosConectados from './pages/CerebrosConectados'
 import Correio from './pages/Correio'
+import Motor from './pages/Motor'
 import Settings from './pages/Settings'
 import NotFound from './pages/NotFound'
 
@@ -37,6 +38,7 @@ const App = () => (
             <Route path="/aprendizado" element={<Aprendizado />} />
             <Route path="/cerebros-conectados" element={<CerebrosConectados />} />
             <Route path="/correio" element={<Correio />} />
+            <Route path="/motor" element={<Motor />} />
             <Route path="/configuracoes" element={<Settings />} />
           </Route>
           <Route path="*" element={<NotFound />} />
