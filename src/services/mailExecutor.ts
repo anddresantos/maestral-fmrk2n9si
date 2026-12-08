@@ -328,14 +328,28 @@ export function executeMailbox(
       continue
     }
 
-    const outcome = runAction(letter, state, settings)
-    const nextState = outcome.state
-    if (!outcome.ok || !nextState) {
-      refuse(outcome.motivo ?? 'ação não pôde ser executada.', letter.remetente, letter.acao)
+    let outcome: ActionOutcome
+    try {
+      outcome = runAction(letter, state, settings)
+    } catch (error) {
+      const detalhe = error instanceof Error ? error.message : String(error)
+      outcome = {
+        ok: false,
+        motivo: `erro interno ao executar a ação: ${detalhe || '(sem mensagem)'}.`,
+      }
+    }
+    if (!outcome.ok) {
+      // Ações de leitura (ex.: consultar_estado) não mudam o estado: `state`
+      // ausente aqui é normal e NÃO significa recusa.
+      refuse(
+        outcome.motivo ?? 'motivo não informado pela ação (provável erro interno).',
+        letter.remetente,
+        letter.acao,
+      )
       continue
     }
 
-    state = nextState
+    if (outcome.state) state = outcome.state
     receipts.push({
       ...base,
       remetente: letter.remetente,
