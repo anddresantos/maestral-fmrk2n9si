@@ -110,64 +110,7 @@ export default function Layout() {
       {/* Header global */}
       <header className="sticky top-0 z-40 border-b bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/"
-              className="flex items-center gap-2.5 font-bold text-lg tracking-tight text-slate-900 hover:text-indigo-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg px-1.5 py-1"
-            >
-              <div className="p-2 rounded-xl bg-indigo-600 text-white shadow-sm flex items-center justify-center">
-                <Brain className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="flex flex-col">
-                <span className="leading-tight">Integração Cerebral</span>
-                <span className="text-[11px] font-medium text-slate-500 leading-none">
-                  Cérebro Digital & Agente IA
-                </span>
-              </div>
-            </Link>
-
-            <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/60 ml-2">
-              {modules.length} partes ativas
-            </span>
-          </div>
-
-          {/* Desktop Nav */}
-          <nav aria-label="Navegação Principal" className="hidden lg:flex items-center gap-1">
-            {navItems.map((item) => {
-              const Icon = item.icon
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.to === '/'}
-                  className={({ isActive }) =>
-                    `flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      isActive
-                        ? 'bg-indigo-50 text-indigo-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
-                    }`
-                  }
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{item.label}</span>
-                  {item.badge && (
-                    <Badge
-                      variant={item.badgeVariant || 'secondary'}
-                      className={`ml-1 text-[11px] h-4.5 px-1.5 rounded-full ${
-                        item.badgeVariant === 'default'
-                          ? 'bg-amber-500 hover:bg-amber-600 text-white animate-pulse'
-                          : 'bg-slate-200/70 text-slate-700'
-                      }`}
-                    >
-                      {item.badge}
-                    </Badge>
-                  )}
-                </NavLink>
-              )
-            })}
-          </nav>
-
-          {/* Mobile menu trigger */}
+          {/* Mobile menu trigger — à esquerda do cabeçalho */}
           <div className="flex items-center gap-2 lg:hidden">
             <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
               <SheetTrigger asChild>
@@ -242,6 +185,63 @@ export default function Layout() {
               </SheetContent>
             </Sheet>
           </div>
+
+          <div className="flex items-center gap-3">
+            <Link
+              to="/"
+              className="flex items-center gap-2.5 font-bold text-lg tracking-tight text-slate-900 hover:text-indigo-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg px-1.5 py-1"
+            >
+              <div className="p-2 rounded-xl bg-indigo-600 text-white shadow-sm flex items-center justify-center">
+                <Brain className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="flex flex-col">
+                <span className="leading-tight">Integração Cerebral</span>
+                <span className="text-[11px] font-medium text-slate-500 leading-none">
+                  Cérebro Digital & Agente IA
+                </span>
+              </div>
+            </Link>
+
+            <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/60 ml-2">
+              {modules.length} partes ativas
+            </span>
+          </div>
+
+          {/* Desktop Nav */}
+          <nav aria-label="Navegação Principal" className="hidden lg:flex items-center gap-1">
+            {navItems.map((item) => {
+              const Icon = item.icon
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === '/'}
+                  className={({ isActive }) =>
+                    `flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      isActive
+                        ? 'bg-indigo-50 text-indigo-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                    }`
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{item.label}</span>
+                  {item.badge && (
+                    <Badge
+                      variant={item.badgeVariant || 'secondary'}
+                      className={`ml-1 text-[11px] h-4.5 px-1.5 rounded-full ${
+                        item.badgeVariant === 'default'
+                          ? 'bg-amber-500 hover:bg-amber-600 text-white animate-pulse'
+                          : 'bg-slate-200/70 text-slate-700'
+                      }`}
+                    >
+                      {item.badge}
+                    </Badge>
+                  )}
+                </NavLink>
+              )
+            })}
+          </nav>
         </div>
       </header>
 
