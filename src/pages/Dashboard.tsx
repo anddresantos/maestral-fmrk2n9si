@@ -30,16 +30,16 @@ export default function Dashboard() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
       {/* Top Banner / Welcome */}
-      <section className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+      <section className="bg-gradient-to-r from-sky-100 via-sky-50 to-card rounded-3xl p-6 sm:p-8 text-slate-900 border border-sky-200 shadow-xs relative overflow-hidden">
         <div className="relative z-10 max-w-2xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 text-xs font-medium backdrop-blur-sm">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-200/60 border border-sky-300 text-sky-900 text-xs font-medium backdrop-blur-sm">
             <Sparkles className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
             <span>Ecossistema Mental Ativo</span>
           </div>
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
+          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
             Seu Cérebro Digital Integrado
           </h1>
-          <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
+          <p className="text-slate-700 text-sm sm:text-base leading-relaxed">
             Mapeie visualmente os módulos que compõem sua inteligência de trabalho, conecte canais
             de comunicação e use o agente de IA para delegar funções sem atrito cognitivo.
           </p>
@@ -57,7 +57,7 @@ export default function Dashboard() {
             <Button
               asChild
               variant="secondary"
-              className="bg-white/10 hover:bg-white/20 text-white border border-white/20 font-medium backdrop-blur-sm"
+              className="bg-white hover:bg-sky-50 text-slate-900 border border-sky-200 font-medium backdrop-blur-sm"
             >
               <Link to="/chat">
                 <MessageSquareCode className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -67,7 +67,7 @@ export default function Dashboard() {
             <Button
               asChild
               variant="outline"
-              className="bg-transparent hover:bg-white/10 text-slate-200 border-white/30"
+              className="bg-transparent hover:bg-sky-50 text-slate-800 border-sky-300"
             >
               <Link to="/delegacoes">
                 <GitCompareArrows className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -84,7 +84,7 @@ export default function Dashboard() {
         />
         <div
           aria-hidden="true"
-          className="absolute right-12 top-8 text-white/5 pointer-events-none hidden md:block"
+          className="absolute right-12 top-8 text-sky-900/5 pointer-events-none hidden md:block"
         >
           <Brain className="w-64 h-64" />
         </div>

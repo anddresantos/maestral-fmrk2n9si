@@ -8,113 +8,61 @@
 @tailwind utilities;
 
 @layer base {
-  /* Tema escuro permanente (pedido do usuário): o app inteiro nasce escuro. */
+  /* Tema claro (pedido do usuário): fundo off-white com azul claro como destaque. */
   :root {
-    color-scheme: dark;
-  }
+    color-scheme: light;
 
-  html {
-    @apply dark;
-  }
-
-  :root {
-    /* Change the colors to match the design system */
-    --background: 0 0% 100%;
+    /* Off-white de fundo (não branco puro) */
+    --background: 42 35% 96%;
     --foreground: 222.2 84% 4.9%;
 
-    --card: 0 0% 100%;
+    /* Superfícies (cards, painéis) levemente mais claras que o fundo */
+    --card: 42 40% 99%;
     --card-foreground: 222.2 84% 4.9%;
 
-    --popover: 0 0% 100%;
+    --popover: 42 40% 99%;
     --popover-foreground: 222.2 84% 4.9%;
 
-    --primary: 222.2 84% 4.9%;
-    --primary-foreground: 210 40% 98%;
+    /* Azul claro como cor principal de destaque (botões, seleções) */
+    --primary: 200 90% 40%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 210 40% 98%;
+    --secondary: 42 25% 92%;
     --secondary-foreground: 222.2 84% 4.9%;
 
-    --muted: 210 40% 98%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 42 25% 92%;
+    --muted-foreground: 215.4 16.3% 40%;
 
-    --accent: 210 40% 98%;
-    --accent-foreground: 222.2 84% 4.9%;
+    --accent: 200 90% 94%;
+    --accent-foreground: 200 90% 28%;
 
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
+    --border: 40 18% 86%;
+    --input: 40 18% 86%;
+    --ring: 200 90% 40%;
 
     --radius: 0.5rem;
 
-    --sidebar-background: 0 0% 98%;
-
+    --sidebar-background: 42 40% 99%;
     --sidebar-foreground: 222.2 84% 4.9%;
-
-    --sidebar-primary: 222.2 84% 4.9%;
-
+    --sidebar-primary: 200 90% 40%;
     --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 200 90% 94%;
+    --sidebar-accent-foreground: 200 90% 28%;
+    --sidebar-border: 40 18% 86%;
+    --sidebar-ring: 200 90% 40%;
 
-    --sidebar-accent: 210 40% 98%;
-
-    --sidebar-accent-foreground: 222.2 84% 4.9%;
-
-    --sidebar-border: 214.3 31.8% 91.4%;
-
-    --sidebar-ring: 222.2 84% 4.9%;
-
-    --chart-1: 34 100% 44%;
-    --chart-2: 189 100% 38%;
-    --chart-3: 209 100% 32%;
-    --chart-4: 42 100% 50%;
-    --chart-5: 33 100% 50%;
+    --chart-1: 200 90% 40%;
+    --chart-2: 170 60% 40%;
+    --chart-3: 220 70% 55%;
+    --chart-4: 42 90% 50%;
+    --chart-5: 262 60% 55%;
   }
 
-  .dark {
-    /* Change the colors to match the design system consistent with the dark mode */
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 84% 4.9%;
-
-    --secondary: 222.2 84% 4.9%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 222.2 84% 4.9%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-
-    --accent: 222.2 84% 4.9%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 222.2 84% 4.9%;
-    --input: 222.2 84% 4.9%;
-    --ring: 214.3 31.8% 91.4%;
-    --sidebar-background: 222.2 84% 4.9%;
-    --sidebar-foreground: 210 40% 98%;
-    --sidebar-primary: 222.2 84% 4.9%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 222.2 84% 4.9%;
-    --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 222.2 84% 4.9%;
-    --sidebar-ring: 222.2 84% 4.9%;
-
-    --chart-1: 270 100% 44%;
-    --chart-2: 164 100% 38%;
-    --chart-3: 43 100% 32%;
-    --chart-4: 340 100% 50%;
-    --chart-5: 10 100% 50%;
+  html {
+    background-color: hsl(42 35% 96%);
   }
 
   /* NEVER REMOVE THIS */
@@ -124,110 +72,141 @@
   }
 }
 
-/* Superfícies que o app pinta com branco/cinza claro fixo seguem o tema escuro.
+/* Superfícies e destaques que as páginas pintam com classes fixas (slate/indigo)
+   seguem a paleta clara: off-white de fundo e azul claro como destaque.
    (CSS puro: o @apply não pode reescrever uma classe que ela mesma referencia.) */
-.dark .bg-white {
-  background-color: hsl(222.2 47.4% 11%);
+.bg-white {
+  background-color: hsl(42 40% 99%);
 }
-.dark .bg-white\/95 {
-  background-color: hsl(222.2 47.4% 11% / 0.95);
+.bg-white\/95 {
+  background-color: hsl(42 40% 99% / 0.95);
 }
-.dark .bg-white\/80 {
-  background-color: hsl(222.2 47.4% 11% / 0.8);
+.bg-white\/80 {
+  background-color: hsl(42 40% 99% / 0.8);
 }
-.dark .bg-white\/60 {
-  background-color: hsl(222.2 47.4% 11% / 0.6);
+.bg-white\/60 {
+  background-color: hsl(42 40% 99% / 0.6);
 }
-.dark .bg-slate-50,
-.dark .bg-slate-100,
-.dark .bg-slate-100\/90 {
-  background-color: hsl(222.2 47.4% 16%);
+.bg-slate-50 {
+  background-color: hsl(42 35% 96%);
 }
-.dark .bg-slate-900 {
-  background-color: hsl(222.2 47.4% 6%);
+.bg-slate-100,
+.bg-slate-100\/90 {
+  background-color: hsl(42 25% 92%);
 }
-.dark .border-slate-100 {
-  border-color: hsl(222.2 47.4% 18%);
+.hover\:bg-slate-50:hover,
+.hover\:bg-slate-100:hover,
+.hover\:bg-slate-100\/80:hover {
+  background-color: hsl(42 25% 92%);
 }
-.dark .border-slate-200,
-.dark .border-slate-200\/80,
-.dark .border-slate-200\/90 {
-  border-color: hsl(217.2 32.6% 24%);
+.border-slate-100 {
+  border-color: hsl(40 20% 92%);
 }
-.dark .border-slate-300 {
-  border-color: hsl(217.2 32.6% 30%);
+.border-slate-200,
+.border-slate-200\/80,
+.border-slate-200\/90 {
+  border-color: hsl(40 18% 86%);
 }
-.dark .text-slate-900,
-.dark .text-slate-800 {
-  color: hsl(210 40% 96%);
+.border-slate-300 {
+  border-color: hsl(40 14% 78%);
 }
-.dark .text-slate-700 {
-  color: hsl(213 31% 80%);
+.text-slate-400 {
+  color: hsl(215 16% 46%);
 }
-.dark .text-slate-600,
-.dark .text-slate-500 {
-  color: hsl(215.4 25% 67%);
+.placeholder\:text-slate-400::placeholder {
+  color: hsl(215 16% 46%);
 }
-.dark .hover\:text-slate-900:hover {
-  color: hsl(210 40% 96%);
+.text-indigo-600,
+.text-indigo-700,
+.hover\:text-indigo-600:hover,
+.hover\:text-indigo-700:hover,
+.text-indigo-300,
+.group:hover .group-hover\:text-indigo-600 {
+  color: hsl(200 90% 30%);
 }
-.dark .hover\:bg-slate-100\/80:hover,
-.dark .hover\:bg-slate-100:hover,
-.dark .hover\:bg-slate-50:hover {
-  background-color: hsl(222.2 47.4% 16%);
+.bg-indigo-600,
+.bg-indigo-500 {
+  background-color: hsl(200 90% 40%);
 }
-.dark .bg-indigo-50,
-.dark .bg-indigo-50\/60,
-.dark .hover\:bg-indigo-50:hover {
-  background-color: hsl(243.4 75.4% 18% / 0.6);
+.hover\:bg-indigo-700:hover,
+.hover\:bg-indigo-400:hover,
+.hover\:bg-indigo-500:hover {
+  background-color: hsl(200 90% 33%);
 }
-.dark .text-indigo-600,
-.dark .text-indigo-700,
-.dark .hover\:text-indigo-600:hover,
-.dark .hover\:text-indigo-700:hover {
-  color: hsl(217.3 91.2% 76%);
+.bg-indigo-50,
+.bg-indigo-50\/60,
+.bg-indigo-950\/60,
+.hover\:bg-indigo-50:hover {
+  background-color: hsl(200 90% 94%);
 }
-.dark .group:hover .group-hover\:text-indigo-600 {
-  color: hsl(217.3 91.2% 76%);
+.text-indigo-200 {
+  color: hsl(0 0% 100% / 0.9);
 }
-.dark .border-indigo-100,
-.dark .border-indigo-200\/60 {
-  border-color: hsl(243.4 75.4% 26% / 0.7);
+.border-indigo-100,
+.border-indigo-200,
+.border-indigo-200\/60,
+.border-indigo-800\/60,
+.border-sky-800\/60 {
+  border-color: hsl(200 80% 82%);
 }
-.dark .border-indigo-300,
-.dark .hover\:border-indigo-300:hover {
-  border-color: hsl(243.4 75.4% 34%);
+.border-indigo-300,
+.hover\:border-indigo-300:hover {
+  border-color: hsl(200 80% 70%);
 }
-.dark .bg-indigo-600 {
-  background-color: hsl(243.4 75.4% 52%);
+.focus-within\:ring-indigo-100:focus-within {
+  --tw-ring-color: hsl(200 80% 82%);
 }
-.dark .focus-within\:ring-indigo-100:focus-within {
-  --tw-ring-color: hsl(243.4 75.4% 26%);
+/* Badges de status (Aprendizado, Cérebros Conectados): tons claros com texto legível */
+.bg-sky-950\/50 {
+  background-color: hsl(200 90% 94%);
 }
-.dark .hover\:bg-white\/10:hover {
-  background-color: rgb(255 255 255 / 0.1);
+.text-sky-300 {
+  color: hsl(200 90% 28%);
 }
-.dark input.bg-white,
-.dark textarea.bg-white {
-  background-color: hsl(222.2 47.4% 11%);
+.bg-violet-950\/50 {
+  background-color: hsl(262 80% 95%);
 }
-/* Seleção de texto legível no escuro */
-.dark ::selection {
-  background: rgb(99 102 241 / 0.4);
+.text-violet-300 {
+  color: hsl(262 60% 40%);
 }
-/* Scrollbar discreta no tema escuro */
-.dark ::-webkit-scrollbar {
+.border-violet-800\/60 {
+  border-color: hsl(262 60% 85%);
+}
+.bg-amber-950\/40 {
+  background-color: hsl(45 100% 93%);
+}
+.text-amber-300 {
+  color: hsl(32 90% 30%);
+}
+.border-amber-800\/60 {
+  border-color: hsl(43 90% 78%);
+}
+.bg-emerald-950\/40 {
+  background-color: hsl(152 60% 93%);
+}
+.text-emerald-300 {
+  color: hsl(160 70% 26%);
+}
+.border-emerald-800\/60 {
+  border-color: hsl(152 50% 78%);
+}
+/* Seleção de texto legível no claro */
+::selection {
+  background: hsl(200 90% 80% / 0.6);
+}
+/* Scrollbar discreta no tema claro */
+::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
-.dark ::-webkit-scrollbar-thumb {
-  background: hsl(222.2 47.4% 20%);
+::-webkit-scrollbar-thumb {
+  background: hsl(40 14% 78%);
   border-radius: 8px;
 }
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: hsl(222.2 47.4% 28%);
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(40 12% 68%);
 }
-.dark ::-webkit-scrollbar-track {
+::-webkit-scrollbar-track {
   background: transparent;
 }
 
