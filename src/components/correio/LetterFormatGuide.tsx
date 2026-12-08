@@ -63,6 +63,17 @@ export default function LetterFormatGuide() {
             Cada carta é um objeto JSON com três campos. Limite de {MAIL_MAX_CHARS} caracteres por
             carta. Uma carta inválida não executa nada e mostra o motivo no recibo.
           </p>
+          <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">
+            <p className="font-semibold">Entrega por HTTP (IA correio)</p>
+            <p className="mt-1 leading-relaxed">
+              Além de colar aqui, a sua IA correio pode entregar cada carta com{' '}
+              <code className="rounded bg-white px-1 py-0.5">POST</code> JSON para o endereço
+              destacado no topo desta página (<code>POST /backend/v1/correio</code>). O remetente
+              continua precisando estar na lista de remetentes permitidos (padrão:{' '}
+              <code>ollama</code>, configurável em Configurações). Para ler a resposta, consulte{' '}
+              <code>GET /backend/v1/correio/recibos</code> — sempre as mais recentes primeiro.
+            </p>
+          </div>
           <pre
             aria-label="Estrutura da carta"
             className="overflow-x-auto rounded-xl bg-slate-100 p-4 text-xs text-slate-800"

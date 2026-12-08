@@ -1,159 +1,193 @@
-import { ChangeEvent, useEffect, useState } from 'react'
-import { Mail, Trash2, Sparkles } from 'lucide-react'
-import { toast } from 'sonner'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useBrain } from '@/context/BrainContext'
-import { MailReceipt } from '@/types/brain'
-import { EXAMPLE_INBOX, getAllowedSenders } from '@/services/mailCarrier'
+import { CORREIO_ENDPOINT } from '@/services/correioRemoto'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import LetterFormatGuide from '@/components/correio/LetterFormatGuide'
 import MailMemoryList from '@/components/correio/MailMemoryList'
+import LetterFormatGuide from '@/components/correio/LetterFormatGuide'
 import ReceiptRow from '@/components/correio/ReceiptRow'
+import { toast } from 'sonner'
+import { MailReceipt } from '@/types/brain'
+
+const SYNC_INTERVAL_MS = 10_000
+
+const exemploCurl = `curl -X POST ${CORREIO_ENDPOINT} \\
+  -H "Content-Type: application/json" \\
+  -d '{"remetente":"ollama","acao":"status_report","parametros":{}}'`
 
 export default function Correio() {
-  const { processInbox, mailMemory, settings } = useBrain()
-  const [inboxText, setInboxText] = useState('')
+  const { mailMemory, processInbox, syncCorreio } = useBrain()
+
+  const [letterText, setLetterText] = useState('')
   const [receipts, setReceipts] = useState<MailReceipt[]>([])
+  const [syncing, setSyncing] = useState(false)
+  const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null)
 
+  const handleSync = useCallback(async () => {
+    setSyncing(true)
+    try {
+      const novos = await syncCorreio()
+      if (novos.length > 0) {
+        setReceipts((prev) => [...novos, ...prev])
+        toast.success(
+          novos.length === 1
+            ? '1 carta sincronizada do Correio'
+            : `${novos.length} cartas sincronizadas do Correio`,
+        )
+      }
+      setLastSyncAt(new Date())
+    } catch (err) {
+      toast.error('Falha ao sincronizar com o Correio', {
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setSyncing(false)
+    }
+  }, [syncCorreio])
+
+  // Poll: busca cartas pendentes a cada ~10s (pausa quando a aba está oculta).
   useEffect(() => {
-    document.title = 'Correio | Agente de Integração Cerebral'
-  }, [])
+    handleSync()
+    const id = setInterval(() => {
+      if (!document.hidden) handleSync()
+    }, SYNC_INTERVAL_MS)
+    return () => clearInterval(id)
+  }, [handleSync])
 
-  const handleProcess = () => {
-    if (!inboxText.trim()) {
-      toast.error('Cole o conteúdo de uma carta antes de processar.')
+  const handleManual = () => {
+    const text = letterText.trim()
+    if (!text) {
+      toast.error('Cole uma carta ou lote de cartas (uma por linha) antes de processar.')
       return
     }
-    setReceipts(processInbox(inboxText))
+    const novos = processInbox(text)
+    if (novos.length > 0) setReceipts((prev) => [...novos, ...prev])
+    setLetterText('')
   }
 
-  const handleClear = () => {
-    setInboxText('')
-    setReceipts([])
-  }
-
-  const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
+  const handleCopy = async (text: string, label: string) => {
     try {
-      setInboxText(await file.text())
-      toast.success(`Arquivo "${file.name}" carregado na caixa de entrada.`)
+      await navigator.clipboard.writeText(text)
+      toast.success(`${label} copiado!`)
     } catch {
-      toast.error('Não foi possível ler o arquivo.')
+      toast.error('Não foi possível copiar automaticamente; selecione e copie manualmente.')
     }
   }
 
-  const executedCount = receipts.filter((r) => r.status === 'executado').length
-  const refusedCount = receipts.length - executedCount
-
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-6">
-      <div className="flex items-center gap-2">
-        <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
-          <Mail className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Correio</h1>
-          <p className="text-xs text-slate-500">
-            A IA carteiro (Ollama, neste computador) escreve cartas em JSON. Aqui elas são lidas,
-            validadas e executadas no seu cérebro.
-          </p>
-        </div>
-      </div>
-
-      {/* Caixa de entrada */}
-      <Card className="border-slate-200 shadow-xs">
-        <CardHeader className="p-6 pb-4">
-          <CardTitle className="text-base font-bold text-slate-900">Caixa de entrada</CardTitle>
-          <CardDescription className="text-xs text-slate-500">
-            Cole uma carta, um array JSON ou uma carta por linha. Remetentes permitidos:{' '}
-            {getAllowedSenders(settings).join(', ')}.
-          </CardDescription>
+    <div className="space-y-6" aria-label="Correio do cérebro digital">
+      {/* ENDEREÇO DE ENTREGA — destaque no topo */}
+      <Card className="border-primary/30 bg-primary/5">
+        <CardHeader className="pb-2">
+          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+            Endereço de entrega para a sua IA correio
+            <Badge variant="secondary">HTTP</Badge>
+          </CardTitle>
         </CardHeader>
-        <CardContent className="p-6 pt-0 space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="mail-inbox">Cartas em JSON</Label>
-            <Textarea
-              id="mail-inbox"
-              value={inboxText}
-              onChange={(e) => setInboxText(e.target.value)}
-              rows={6}
-              spellCheck={false}
-              placeholder='{ "remetente": "ollama", "acao": "criar_modulo", "parametros": { ... } }'
-              className="font-mono text-xs"
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              onClick={handleProcess}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white"
-            >
-              <Mail className="h-4 w-4 mr-1.5" aria-hidden="true" />
-              Processar
-            </Button>
-            <Button type="button" variant="outline" onClick={handleClear}>
-              <Trash2 className="h-4 w-4 mr-1.5" aria-hidden="true" />
-              Limpar
-            </Button>
-          </div>
-
-          <details className="group rounded-lg border border-slate-200 px-3 py-2">
-            <summary className="cursor-pointer text-xs font-medium text-slate-700 select-none rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              Mais opções: arquivo .json e exemplo
-            </summary>
-            <div className="mt-3 space-y-3">
-              <div className="space-y-2">
-                <Label htmlFor="mail-file">Carregar de um arquivo .json</Label>
-                <Input
-                  id="mail-file"
-                  type="file"
-                  accept=".json,application/json"
-                  onChange={handleFile}
-                  className="text-xs"
-                />
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setInboxText(EXAMPLE_INBOX)}
-              >
-                <Sparkles className="h-4 w-4 mr-1.5" aria-hidden="true" />
-                Preencher exemplo
-              </Button>
+        <CardContent className="space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div className="flex-1 space-y-1">
+              <Label htmlFor="endereco-entrega" className="text-xs text-muted-foreground">
+                A IA correio entrega as cartas aqui (POST JSON)
+              </Label>
+              <Input
+                id="endereco-entrega"
+                readOnly
+                value={CORREIO_ENDPOINT}
+                onFocus={(e) => e.target.select()}
+                className="font-mono text-xs"
+              />
             </div>
-          </details>
+            <Button onClick={() => handleCopy(CORREIO_ENDPOINT, 'Endereço')} className="sm:mb-0.5">
+              Copiar endereço
+            </Button>
+          </div>
+          <div className="space-y-1">
+            <p className="text-xs text-muted-foreground">Exemplo para o carteiro (curl):</p>
+            <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs leading-relaxed">
+              <code>{exemploCurl}</code>
+            </pre>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handleCopy(exemploCurl, 'Exemplo curl')}
+              className="mt-1"
+            >
+              Copiar exemplo
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
-      {/* Recibos */}
-      {receipts.length > 0 && (
-        <Card className="border-slate-200 shadow-xs">
-          <CardHeader className="p-6 pb-4">
-            <CardTitle className="text-base font-bold text-slate-900">Recibos</CardTitle>
-            <CardDescription className="text-xs text-slate-500">
-              {`${executedCount} executada(s) e ${refusedCount} recusada(s). Use Detalhes para ver a carta completa.`}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="p-6 pt-0">
-            <ol className="space-y-2" aria-label="Recibos do processamento" aria-live="polite">
-              {receipts.map((r) => (
-                <ReceiptRow key={r.id} receipt={r} />
-              ))}
-            </ol>
-          </CardContent>
-        </Card>
-      )}
+      {/* SINCRONIZAÇÃO */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="text-sm text-muted-foreground">
+          {syncing
+            ? 'Sincronizando…'
+            : lastSyncAt
+              ? `Última sincronização: ${lastSyncAt.toLocaleTimeString('pt-BR')}`
+              : 'Ainda não sincronizou'}
+          {' · '}
+          <span className="hidden sm:inline">busca automática a cada 10s</span>
+        </div>
+        <Button onClick={handleSync} disabled={syncing} variant="outline">
+          {syncing ? 'Sincronizando…' : 'Sincronizar agora'}
+        </Button>
+      </div>
 
-      <MailMemoryList memory={mailMemory} />
+      {/* RECIBOS */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Recibos</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {receipts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma carta processada ainda. Cole uma carta abaixo ou aguarde uma entrega via
+              endereço acima.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {receipts.map((receipt) => (
+                <ReceiptRow key={receipt.id} receipt={receipt} />
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* CARTA MANUAL — fluxo antigo intacto */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Colar carta manualmente</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="space-y-1">
+            <Label htmlFor="carta-manual" className="text-xs text-muted-foreground">
+              Uma carta JSON por linha, ou um lote
+            </Label>
+            <textarea
+              id="carta-manual"
+              value={letterText}
+              onChange={(e) => setLetterText(e.target.value)}
+              rows={5}
+              maxLength={20000}
+              placeholder='{"remetente":"ollama","acao":"criar_modulo","parametros":{"nome":"...","funcao":"..."}}'
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
+          <Button onClick={handleManual}>Processar caixa</Button>
+        </CardContent>
+      </Card>
 
       <LetterFormatGuide />
+      <MailMemoryList memory={mailMemory} />
+
+      {/* Respiro visual no fim da página */}
+      <div className="h-2" aria-hidden="true" />
     </div>
   )
 }

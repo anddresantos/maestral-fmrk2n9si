@@ -34,8 +34,9 @@ import {
   snapshotToLinkedBrain,
 } from '@/context/brainNetwork'
 import { analyzeBrainWithRules } from '@/services/aiAgent'
-import { MAIL_MEMORY_LIMIT, executeMailbox } from '@/services/mailExecutor'
+import { MAIL_MEMORY_LIMIT, executeMailbox, MailboxState } from '@/services/mailExecutor'
 import { getAllowedSenders } from '@/services/mailCarrier'
+import { syncRemoteMailbox } from '@/services/correioRemoto'
 import { toast } from 'sonner'
 import {
   applyAcceptedSuggestion,
@@ -105,6 +106,7 @@ interface BrainContextType {
   sendMessageToAgent: (promptText: string) => Promise<void>
   requestAgentSuggestions: () => Promise<void>
   processInbox: (text: string) => MailReceipt[]
+  syncCorreio: () => Promise<MailReceipt[]>
 }
 
 const BrainContext = createContext<BrainContextType | undefined>(undefined)
@@ -617,6 +619,32 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return result.receipts
   }
 
+  // ---------- CORREIO REMOTO (cartas entregues por HTTP) ----------
+  const syncCorreio = async (): Promise<MailReceipt[]> => {
+    const estadoAtual: MailboxState = {
+      modules,
+      connections,
+      delegations,
+      learningTopics,
+      suggestions,
+    }
+    const result = await syncRemoteMailbox(
+      estadoAtual,
+      settings,
+      (next) => {
+        setModules(next.modules)
+        setConnections(next.connections)
+        setDelegations(next.delegations)
+        setLearningTopics(next.learningTopics)
+        setSuggestions(next.suggestions)
+      },
+      (executed) => {
+        setMailMemory((prev) => [...executed, ...prev].slice(0, MAIL_MEMORY_LIMIT))
+      },
+    )
+    return result.receipts
+  }
+
   // ---------- CHAT ----------
   const sendMessageToAgent = async (promptText: string) => {
     if (!promptText.trim()) return
@@ -707,6 +735,7 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       requestAgentSuggestions,
       mailMemory,
       processInbox,
+      syncCorreio,
     }),
     [
       activeBrainId,
