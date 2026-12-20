@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""
+agente.py — o processo local do maestral.
+
+Sobe um servidor em 127.0.0.1:8091 que o app do maestral chama. Ele:
+  1. recebe um pedido em português
+  2. manda ao Ollama com a instrução do chapéu certo e SÓ as ferramentas dele
+  3. executa as ferramentas que o modelo pedir
+  4. devolve o resultado ao modelo e repete (até um teto)
+  5. devolve a resposta final
+
+Nada aqui escreve em arquivo. Só leitura.
+
+Uso:
+  python3 agente.py
+  python3 agente.py --porta 8091 --modelo motor-maestral
+"""
+
+import argparse
+import json
+import sys
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import ferramentas
+from chapeus import CHAPEUS, escolher_chapeu, esquema_ferramentas
+
+OLLAMA = "http://localhost:11434"
+MAX_RODADAS = 4          # teto de ciclo por pedido: impede laço com 8B
+TIMEOUT_OLLAMA = 180     # segundos por chamada
+
+
+def chamar_ollama(modelo: str, mensagens: list, nomes_ferramentas: list) -> dict:
+    """Uma chamada ao Ollama. Devolve a mensagem do modelo."""
+    corpo = {
+        "model": modelo,
+        "messages": mensagens,
+        "stream": False,
+        "options": {"temperature": 0.2, "num_ctx": 16384, "num_predict": 2048},
+    }
+    if nomes_ferramentas:
+        corpo["tools"] = esquema_ferramentas(nomes_ferramentas)
+
+    dados = json.dumps(corpo).encode("utf-8")
+    req = urllib.request.Request(
+        f"{OLLAMA}/api/chat",
+        data=dados,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_OLLAMA) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.URLError as e:
+        return {"erro": f"não falei com o Ollama em {OLLAMA}: {e}"}
+    except json.JSONDecodeError:
+        return {"erro": "o Ollama respondeu em formato inesperado"}
+
+
+def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
+    """
+    Roda o ciclo do agente para um pedido.
+    Devolve {"chapeu":..., "resposta":..., "ferramentas_usadas":[...], "rodadas":n}
+    """
+    chapeu_nome = chapeu_nome or escolher_chapeu(pedido)
+    chapeu = CHAPEUS.get(chapeu_nome)
+    if not chapeu:
+        return {"erro": f"chapéu desconhecido: {chapeu_nome}"}
+
+    mensagens = [
+        {"role": "system", "content": chapeu["instrucao"]},
+        {"role": "user", "content": pedido},
+    ]
+
+    usadas = []
+    for rodada in range(1, MAX_RODADAS + 1):
+        resposta = chamar_ollama(modelo, mensagens, chapeu["ferramentas"])
+
+        if "erro" in resposta:
+            return {"erro": resposta["erro"], "chapeu": chapeu_nome, "rodadas": rodada}
+
+        msg = resposta.get("message", {})
+        chamadas = msg.get("tool_calls") or []
+
+        if not chamadas:
+            # modelo respondeu sem pedir ferramenta: fim do ciclo
+            return {
+                "chapeu": chapeu_nome,
+                "resposta": msg.get("content", ""),
+                "ferramentas_usadas": usadas,
+                "rodadas": rodada,
+            }
+
+        # registra a mensagem do modelo (com as chamadas) no histórico
+        mensagens.append(msg)
+
+        for chamada in chamadas:
+            fn = chamada.get("function", {})
+            nome = fn.get("name", "")
+            args = fn.get("arguments", {})
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except json.JSONDecodeError:
+                    args = {}
+
+            if nome not in chapeu["ferramentas"]:
+                resultado = {
+                    "recusado": True,
+                    "motivo": f"a ferramenta '{nome}' não pertence a este chapéu ({chapeu_nome}).",
+                }
+            else:
+                resultado = ferramentas.executar(nome, args)
+
+            usadas.append(nome)
+            mensagens.append({
+                "role": "tool",
+                "tool_name": nome,
+                "content": json.dumps(resultado, ensure_ascii=False),
+            })
+
+    # estourou o teto de rodadas
+    return {
+        "chapeu": chapeu_nome,
+        "resposta": "Parei: não cheguei a uma resposta em "
+        f"{MAX_RODADAS} rodadas. O pedido pode estar amplo demais — tente ser mais específico.",
+        "ferramentas_usadas": usadas,
+        "rodadas": MAX_RODADAS,
+        "incompleto": True,
+    }
+
+
+
+PAGINA = """<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>maestral \u2014 agente</title>
+<style>
+ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      max-width:820px;margin:0 auto;padding:24px 20px 80px;background:#0d1117;color:#e6edf3}
+ h1{font-size:20px;margin:0 0 4px}
+ .sub{color:#8b949e;font-size:13px;margin-bottom:22px}
+ textarea{width:100%;box-sizing:border-box;min-height:76px;padding:12px;border-radius:10px;
+      border:1px solid #30363d;background:#161b22;color:#e6edf3;font:inherit;font-size:15px;resize:vertical}
+ button{margin-top:10px;padding:11px 22px;border-radius:10px;border:0;background:#238636;
+      color:#fff;font:inherit;font-weight:600;cursor:pointer}
+ button:disabled{background:#30363d;color:#8b949e;cursor:default}
+ .row{display:flex;align-items:center;gap:12px;margin-top:8px}
+ .tag{font-size:13px;color:#8b949e}
+ .card{margin-top:22px;padding:16px;border-radius:10px;border:1px solid #30363d;background:#161b22}
+ .chapeu{display:inline-block;font-size:12px;padding:3px 9px;border-radius:99px;
+      background:#1f6feb22;border:1px solid #1f6feb55;color:#79c0ff;margin-bottom:10px}
+ .resp{white-space:pre-wrap;line-height:1.55}
+ .meta{margin-top:12px;font-size:12px;color:#8b949e;border-top:1px solid #21262d;padding-top:8px}
+ .err{color:#ff7b72}
+ .ex{margin-top:18px;font-size:13px;color:#8b949e;line-height:1.9}
+ .ex a{color:#79c0ff;cursor:pointer;text-decoration:none;border-bottom:1px dotted #1f6feb66}
+</style></head><body>
+<h1>maestral \u00b7 agente local</h1>
+<div class="sub">Pergunte em portugu\u00eas. Ele l\u00ea seus arquivos e responde; n\u00e3o apaga nada.</div>
+<textarea id="q" placeholder="o que tem de grande em Downloads?"></textarea>
+<div class="row"><button id="b">Perguntar</button><span class="tag" id="t"></span></div>
+<div id="out"></div>
+<div class="ex">
+ <b>Exemplos:</b><br>
+ <a data-q="o que tem de grande em Downloads?">o que tem de grande em Downloads?</a> \u00b7
+ <a data-q="posso apagar o arquivo X?">posso apagar o arquivo X?</a> \u00b7
+ <a data-q="me d\u00e1 alternativas para organizar Downloads">me d\u00e1 alternativas para organizar Downloads</a>
+</div>
+<script>
+const q=document.getElementById('q'),b=document.getElementById('b'),
+      out=document.getElementById('out'),t=document.getElementById('t');
+document.querySelectorAll('.ex a').forEach(a=>a.onclick=()=>{q.value=a.dataset.q;q.focus()});
+async function ask(){
+  const p=q.value.trim(); if(!p) return;
+  b.disabled=true; t.textContent='pensando...';
+  const ini=Date.now();
+  try{
+    const r=await fetch('/perguntar',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({pedido:p})});
+    const d=await r.json(); const s=((Date.now()-ini)/1000).toFixed(1);
+    if(d.erro){out.innerHTML=`<div class="card"><div class="resp err">${d.erro}</div></div>`}
+    else{
+      const ts=(d.ferramentas_usadas||[]).join(', ')||'nenhuma';
+      out.innerHTML=`<div class="card"><div class="chapeu">${d.chapeu||'?'}</div>`
+        +`<div class="resp">${(d.resposta||'').replace(/[<>]/g,c=>c==='<'?'&lt;':'&gt;')}</div>`
+        +`<div class="meta">${d.rodadas} rodada(s) \u00b7 ${s}s \u00b7 ferramentas: ${ts}</div></div>`;
+    }
+    t.textContent='';
+  }catch(e){
+    out.innerHTML=`<div class="card"><div class="resp err">N\u00e3o consegui falar com o agente: ${e.message}</div></div>`;
+    t.textContent='';
+  }
+  b.disabled=false;
+}
+b.onclick=ask;
+q.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter')ask()});
+</script></body></html>"""
+
+class Handler(BaseHTTPRequestHandler):
+    modelo = "motor-maestral"
+
+    def _responder(self, codigo: int, corpo: dict):
+        dados = json.dumps(corpo, ensure_ascii=False).encode("utf-8")
+        self.send_response(codigo)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(dados)))
+        # o app roda em outra origem (localhost:4173)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.end_headers()
+        self.wfile.write(dados)
+
+    def do_OPTIONS(self):
+        self._responder(204, {})
+
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            corpo = PAGINA.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(corpo)
+            return
+        if self.path == "/saude":
+            ok = False
+            try:
+                with urllib.request.urlopen(f"{OLLAMA}/api/tags", timeout=5) as r:
+                    ok = r.status == 200
+            except Exception:
+                ok = False
+            self._responder(200, {
+                "agente": "ok",
+                "ollama": "ok" if ok else "fora do ar",
+                "modelo": self.modelo,
+                "chapeus": list(CHAPEUS.keys()),
+            })
+        else:
+            self._responder(404, {"erro": "use / (a pagina), GET /saude ou POST /perguntar"})
+
+    def do_POST(self):
+        if self.path != "/perguntar":
+            self._responder(404, {"erro": "roteiro desconhecido"})
+            return
+        tamanho = int(self.headers.get("Content-Length", 0))
+        try:
+            corpo = json.loads(self.rfile.read(tamanho).decode("utf-8"))
+        except Exception:
+            self._responder(400, {"erro": "corpo inválido, esperado JSON"})
+            return
+
+        pedido = (corpo.get("pedido") or "").strip()
+        if not pedido:
+            self._responder(400, {"erro": "campo 'pedido' vazio"})
+            return
+
+        resultado = atender(pedido, self.modelo, corpo.get("chapeu"))
+        self._responder(200, resultado)
+
+    def log_message(self, formato, *args):
+        sys.stderr.write("%s - %s\n" % (self.address_string(), formato % args))
+
+
+def main():
+    global OLLAMA
+    p = argparse.ArgumentParser()
+    p.add_argument("--porta", type=int, default=8091)
+    p.add_argument("--modelo", default="motor-maestral")
+    p.add_argument("--ollama", default=OLLAMA)
+    args = p.parse_args()
+
+    OLLAMA = args.ollama
+    Handler.modelo = args.modelo
+
+    servidor = HTTPServer(("127.0.0.1", args.porta), Handler)
+    print(f"agente no ar em http://127.0.0.1:{args.porta}")
+    print(f"  abra no navegador: http://127.0.0.1:{args.porta}/")
+    print(f"  modelo: {args.modelo}  |  ollama: {OLLAMA}")
+    print(f"  chapéus: {', '.join(CHAPEUS.keys())}")
+    print(f"  pastas permitidas: {', '.join(ferramentas.PASTAS_PERMITIDAS)}")
+    print("Ctrl+C para parar.")
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        print("\nparado.")
+
+
+if __name__ == "__main__":
+    main()
