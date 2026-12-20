@@ -43,6 +43,7 @@ import {
 import { getAllowedSenders } from '@/services/mailCarrier'
 import { syncRemoteMailbox } from '@/services/correioRemoto'
 import { toast } from 'sonner'
+import { carregarEstado, salvarEstado } from '@/lib/pocketbase/brainStore'
 import {
   applyAcceptedSuggestion,
   applyEditedSuggestion,
@@ -169,6 +170,11 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     loadJSON<MailReceipt[]>(STORAGE_KEYS.MAIL_MEMORY, []),
   )
   const [isAgentThinking, setIsAgentThinking] = useState(false)
+  // true depois que o backend respondeu (ou falhou) na primeira carga.
+  // Enquanto false, NADA é gravado: senão o estado semente do navegador
+  // sobrescreveria o cérebro que já está no servidor.
+  const [hidratado, setHidratado] = useState(false)
+  const [sincronia, setSincronia] = useState<'local' | 'remoto' | 'erro'>('local')
 
   useEffect(() => saveJSON(STORAGE_KEYS.ACTIVE_BRAIN, activeBrainId), [activeBrainId])
   useEffect(() => saveJSON(STORAGE_KEYS.MODULES, modules), [modules])
@@ -181,6 +187,82 @@ export const BrainProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => saveJSON(STORAGE_KEYS.LINKED_BRAINS, linkedBrains), [linkedBrains])
   useEffect(() => saveJSON(STORAGE_KEYS.BRIDGES, bridges), [bridges])
   useEffect(() => saveJSON(STORAGE_KEYS.MAIL_MEMORY, mailMemory), [mailMemory])
+
+  // ---- carga inicial do backend (fonte da verdade quando existe) ----
+  useEffect(() => {
+    let ativo = true
+    carregarEstado()
+      .then((remoto) => {
+        if (!ativo) return
+        if (remoto) {
+          const e = remoto.estado
+          if (typeof e.activeBrainId === 'string') setActiveBrainIdState(e.activeBrainId)
+          if (Array.isArray(e.modules)) setModules(e.modules)
+          if (Array.isArray(e.connections)) setConnections(e.connections)
+          if (Array.isArray(e.delegations)) setDelegations(e.delegations)
+          if (Array.isArray(e.learningTopics)) setLearningTopics(e.learningTopics)
+          if (Array.isArray(e.suggestions)) setSuggestions(e.suggestions)
+          if (e.settings) setSettings(e.settings)
+          if (Array.isArray(e.chatMessages)) setChatMessages(e.chatMessages)
+          if (Array.isArray(e.linkedBrains)) setLinkedBrains(e.linkedBrains)
+          if (Array.isArray(e.bridges)) setBridges(e.bridges)
+          if (Array.isArray(e.mailMemory)) setMailMemory(e.mailMemory)
+          setSincronia('remoto')
+          toast.success('Cérebro carregado do servidor.')
+        } else {
+          // Primeira vez: grava o estado atual (semente) no backend.
+          setSincronia('local')
+        }
+        setHidratado(true)
+      })
+      .catch(() => {
+        if (!ativo) return
+        setSincronia('erro')
+        setHidratado(true)
+        toast.warning('Backend fora do ar — usando o que está no navegador.')
+      })
+    return () => {
+      ativo = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // ---- gravação no backend (agrupada para não gravar a cada tecla) ----
+  useEffect(() => {
+    if (!hidratado) return
+    const estado = {
+      activeBrainId,
+      modules,
+      connections,
+      delegations,
+      learningTopics,
+      suggestions,
+      settings,
+      chatMessages,
+      linkedBrains,
+      bridges,
+      mailMemory,
+    }
+    const timer = setTimeout(() => {
+      salvarEstado(estado).then((ok) => {
+        setSincronia(ok ? 'remoto' : 'erro')
+      })
+    }, 800)
+    return () => clearTimeout(timer)
+  }, [
+    hidratado,
+    activeBrainId,
+    modules,
+    connections,
+    delegations,
+    learningTopics,
+    suggestions,
+    settings,
+    chatMessages,
+    linkedBrains,
+    bridges,
+    mailMemory,
+  ])
 
   const activeBrainName =
     linkedBrains.find((b) => b.id === activeBrainId)?.name || 'Meu Cérebro Digital'

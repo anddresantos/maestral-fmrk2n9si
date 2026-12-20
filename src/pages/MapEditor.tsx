@@ -10,6 +10,9 @@ import {
   HelpCircle,
   X,
   ExternalLink,
+  ZoomIn,
+  ZoomOut,
+  Locate,
 } from 'lucide-react'
 import { useBrain } from '@/context/BrainContext'
 import { Button } from '@/components/ui/button'
@@ -31,6 +34,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+
+// Lona lógica do mapa. Maior que a tela de propósito: com zoom e pan o mapa
+// pode ser maior que a janela sem prejuízo. Antes, sem zoom nem pan, nó fora
+// da área visível ficava inalcançável.
+const LONA_LARGURA = 6000
+const LONA_ALTURA = 4000
+const ZOOM_MIN = 0.25
+const ZOOM_MAX = 2
+const LARGURA_NO = 220
+const ALTURA_NO = 150
 
 export default function MapEditor() {
   const {
@@ -55,6 +68,13 @@ export default function MapEditor() {
   const labelInputId = useId()
   const mapCanvasRef = useRef<HTMLDivElement>(null)
 
+  // Zoom e deslocamento da lona
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [arrastandoFundo, setArrastandoFundo] = useState(false)
+  const inicioPan = useRef({ x: 0, y: 0, panX: 0, panY: 0 })
+  const jaAjustouNaAbertura = useRef(false)
+
   useEffect(() => {
     document.title = 'Editor de Mapa | Agente de Integração Cerebral'
   }, [])
@@ -75,8 +95,9 @@ export default function MapEditor() {
     const rect = mapCanvasRef.current?.getBoundingClientRect()
     if (!rect) return
 
-    const clickX = e.clientX - rect.left
-    const clickY = e.clientY - rect.top
+    // Converte a posição do cursor para coordenadas da lona (desfaz zoom e pan)
+    const clickX = (e.clientX - rect.left - pan.x) / zoom
+    const clickY = (e.clientY - rect.top - pan.y) / zoom
 
     setDraggingModuleId(modId)
     setDragOffset({
@@ -87,11 +108,35 @@ export default function MapEditor() {
   }
 
   const handlePointerMoveCanvas = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!draggingModuleId || !mapCanvasRef.current) return
+    if (!mapCanvasRef.current) return
+
+    // Pan: arrastando o fundo do mapa
+    if (arrastandoFundo) {
+      setPan({
+        x: inicioPan.current.panX + (e.clientX - inicioPan.current.x),
+        y: inicioPan.current.panY + (e.clientY - inicioPan.current.y),
+      })
+      return
+    }
+
+    if (!draggingModuleId) return
 
     const rect = mapCanvasRef.current.getBoundingClientRect()
-    const newX = Math.max(20, Math.min(rect.width - 240, e.clientX - rect.left - dragOffset.x))
-    const newY = Math.max(20, Math.min(rect.height - 180, e.clientY - rect.top - dragOffset.y))
+    // Desfaz zoom e pan para mover o nó na coordenada certa da lona
+    const newX = Math.max(
+      0,
+      Math.min(
+        LONA_LARGURA - LARGURA_NO,
+        (e.clientX - rect.left - pan.x) / zoom - dragOffset.x,
+      ),
+    )
+    const newY = Math.max(
+      0,
+      Math.min(
+        LONA_ALTURA - ALTURA_NO,
+        (e.clientY - rect.top - pan.y) / zoom - dragOffset.y,
+      ),
+    )
 
     updateModulePosition(draggingModuleId, {
       x: Math.round(newX),
@@ -99,7 +144,99 @@ export default function MapEditor() {
     })
   }
 
+  // Começa o pan ao pressionar o fundo (não o cartão, nem botão/link)
+  const handlePointerDownCanvas = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    const alvo = e.target as HTMLElement
+    if (alvo.closest('button') || alvo.closest('a') || alvo.closest('[data-mapa-no]')) return
+    setArrastandoFundo(true)
+    inicioPan.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y }
+  }
+
+  // Zoom com a roda do mouse / trackpad, ancorado no cursor
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (!mapCanvasRef.current) return
+    // ctrlKey = pinch do trackpad no Chrome/Safari
+    const fator = e.deltaY > 0 ? 0.9 : 1.1
+    aplicarZoom(zoom * fator, e.clientX, e.clientY)
+  }
+
+  /** Aplica um zoom, mantendo o ponto sob o cursor no mesmo lugar. */
+  const aplicarZoom = (novoZoom: number, cursorX?: number, cursorY?: number) => {
+    const alvo = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, novoZoom))
+    if (alvo === zoom) return
+
+    const rect = mapCanvasRef.current?.getBoundingClientRect()
+    if (!rect || cursorX === undefined || cursorY === undefined) {
+      setZoom(alvo)
+      return
+    }
+
+    const cx = cursorX - rect.left
+    const cy = cursorY - rect.top
+    // o ponto da lona sob o cursor precisa continuar sob o cursor
+    setPan({
+      x: cx - ((cx - pan.x) / zoom) * alvo,
+      y: cy - ((cy - pan.y) / zoom) * alvo,
+    })
+    setZoom(alvo)
+  }
+
+  /** Enquadra todos os módulos na área visível. */
+  const ajustarAVista = () => {
+    const el = mapCanvasRef.current
+    if (!el || modules.length === 0) {
+      setZoom(1)
+      setPan({ x: 0, y: 0 })
+      return
+    }
+
+    const larg = el.clientWidth
+    const alt = el.clientHeight
+    const pad = 40
+
+    let minX = Infinity
+    let minY = Infinity
+    let maxX = -Infinity
+    let maxY = -Infinity
+    for (const m of modules) {
+      minX = Math.min(minX, m.position.x)
+      minY = Math.min(minY, m.position.y)
+      maxX = Math.max(maxX, m.position.x + LARGURA_NO)
+      maxY = Math.max(maxY, m.position.y + ALTURA_NO)
+    }
+
+    const largConteudo = Math.max(1, maxX - minX)
+    const altConteudo = Math.max(1, maxY - minY)
+
+    const escala = Math.min(
+      ZOOM_MAX,
+      Math.max(
+        ZOOM_MIN,
+        Math.min((larg - pad * 2) / largConteudo, (alt - pad * 2) / altConteudo),
+      ),
+    )
+
+    setZoom(escala)
+    setPan({
+      x: -minX * escala + (larg - largConteudo * escala) / 2,
+      y: -minY * escala + (alt - altConteudo * escala) / 2,
+    })
+  }
+
+  // Enquadra na abertura, uma vez só (senão brigaria com o zoom do usuário)
+  useEffect(() => {
+    if (jaAjustouNaAbertura.current) return
+    if (modules.length === 0) return
+    jaAjustouNaAbertura.current = true
+    const t = setTimeout(ajustarAVista, 60)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modules.length])
+
   const handlePointerUpCanvas = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (arrastandoFundo) setArrastandoFundo(false)
+
     if (draggingModuleId) {
       setDraggingModuleId(null)
       try {
@@ -215,12 +352,30 @@ export default function MapEditor() {
       {/* Main Canvas Area */}
       <div
         ref={mapCanvasRef}
+        onPointerDown={handlePointerDownCanvas}
         onPointerMove={handlePointerMoveCanvas}
         onPointerUp={handlePointerUpCanvas}
-        className="relative flex-1 w-full h-full overflow-hidden select-none bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:24px_24px] cursor-crosshair touch-none"
+        onWheel={handleWheel}
+        className={`relative flex-1 w-full h-full overflow-hidden select-none bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:24px_24px] touch-none ${
+          arrastandoFundo ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
       >
+        {/* Camada da lona: tudo aqui dentro é afetado por zoom e pan */}
+        <div
+          className="absolute top-0 left-0 origin-top-left"
+          style={{
+            width: LONA_LARGURA,
+            height: LONA_ALTURA,
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            transition: arrastandoFundo ? 'none' : 'transform 80ms ease-out',
+          }}
+        >
         {/* SVG layer for connection lines */}
-        <svg className="absolute inset-0 w-full h-full pointer-events-none z-0">
+        <svg
+          width={LONA_LARGURA}
+          height={LONA_ALTURA}
+          className="absolute top-0 left-0 pointer-events-none z-0"
+        >
           <defs>
             <marker
               id="arrow-default"
@@ -361,6 +516,7 @@ export default function MapEditor() {
           return (
             <div
               key={mod.id}
+              data-mapa-no="true"
               style={{
                 transform: `translate(${mod.position.x}px, ${mod.position.y}px)`,
                 width: '220px',
@@ -434,6 +590,45 @@ export default function MapEditor() {
             </div>
           )
         })}
+        </div>{/* fim da camada da lona */}
+
+        {/* Controles de zoom */}
+        <div className="absolute bottom-4 right-4 z-20 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl shadow-sm flex items-center gap-0.5 p-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 p-0"
+            onClick={() => aplicarZoom(zoom / 1.2)}
+            aria-label="Diminuir zoom"
+            title="Diminuir zoom"
+          >
+            <ZoomOut className="h-4 w-4" />
+          </Button>
+          <span className="text-[11px] text-slate-600 w-11 text-center tabular-nums select-none">
+            {Math.round(zoom * 100)}%
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 p-0"
+            onClick={() => aplicarZoom(zoom * 1.2)}
+            aria-label="Aumentar zoom"
+            title="Aumentar zoom"
+          >
+            <ZoomIn className="h-4 w-4" />
+          </Button>
+          <div className="w-px h-5 bg-slate-200 mx-0.5" />
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-[11px] gap-1"
+            onClick={ajustarAVista}
+            title="Enquadrar todos os módulos"
+          >
+            <Locate className="h-3.5 w-3.5" />
+            Ajustar
+          </Button>
+        </div>
 
         {/* Dica de uso fixa no canto inferior */}
         <div className="absolute bottom-4 left-4 z-20 bg-white/90 backdrop-blur-sm border border-slate-200 rounded-xl px-3 py-2 text-[11px] text-slate-600 shadow-sm max-w-sm hidden sm:flex items-center gap-2">
