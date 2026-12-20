@@ -6,6 +6,7 @@ import {
   Network,
   PlusCircle,
   MessageSquareCode,
+  HardDrive,
   Sparkles,
   GitCompareArrows,
   GraduationCap,
@@ -58,6 +59,12 @@ export default function Layout() {
       to: '/chat',
       label: 'Chat com o Agente',
       icon: MessageSquareCode,
+      badge: null,
+    },
+    {
+      to: '/agente-local',
+      label: 'Agente Local',
+      icon: HardDrive,
       badge: null,
     },
     {
