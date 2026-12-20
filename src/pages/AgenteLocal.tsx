@@ -58,7 +58,7 @@ export default function AgenteLocal() {
   const areaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
-    document.title = 'Agente Local | maestral'
+    document.title = 'Arquivos | maestral'
   }, [])
 
   // confere se o agente esta no ar ao abrir a aba
@@ -180,7 +180,7 @@ export default function AgenteLocal() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold text-slate-900">Agente Local</h1>
+              <h1 className="text-lg font-bold text-slate-900">Arquivos</h1>
               {tagEstado()}
             </div>
             <p className="text-xs text-slate-500">

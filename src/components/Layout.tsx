@@ -63,7 +63,7 @@ export default function Layout() {
     },
     {
       to: '/agente-local',
-      label: 'Agente Local',
+      label: 'Arquivos',
       icon: HardDrive,
       badge: null,
     },
