@@ -42,6 +42,25 @@ type Mensagem = {
   segundos?: number
 }
 
+type Candidato = {
+  caminho: string
+  nome: string
+  tamanho_legivel: string
+  modificado_em: string
+  dias_parado: number
+  tipo: string
+}
+
+type Proposta = {
+  id: string
+  nome: string
+  caminho: string
+  tamanho_legivel: string
+  motivo: string
+  risco: string
+  criada_em: string
+}
+
 const EXEMPLOS = [
   'o que tem de grande em Downloads?',
   'posso apagar o TDR Prism.zip?',
@@ -54,6 +73,11 @@ export default function AgenteLocal() {
   const [texto, setTexto] = useState('')
   const [pensando, setPensando] = useState(false)
   const [estado, setEstado] = useState<'checando' | 'no-ar' | 'fora'>('checando')
+  const [propostas, setPropostas] = useState<Proposta[]>([])
+  const [decidindo, setDecidindo] = useState<string | null>(null)
+  const [candidatos, setCandidatos] = useState<Candidato[]>([])
+  const [varrendo, setVarrendo] = useState(false)
+  const [limiteMb, setLimiteMb] = useState(100)
   const fimRef = useRef<HTMLDivElement>(null)
   const areaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -140,6 +164,122 @@ export default function AgenteLocal() {
     }
   }
 
+  const buscarPropostas = async () => {
+    try {
+      const r = await fetch(`${AGENTE}/propostas`, { signal: AbortSignal.timeout(4000) })
+      if (!r.ok) return
+      const d = await r.json()
+      setPropostas(d.propostas || [])
+    } catch {
+      /* agente fora do ar: a faixa some */
+    }
+  }
+
+  useEffect(() => {
+    buscarPropostas()
+    const timer = setInterval(buscarPropostas, 20000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const varrer = async () => {
+    setVarrendo(true)
+    try {
+      const r = await fetch(`${AGENTE}/candidatos?minimo_mb=${limiteMb}`, {
+        signal: AbortSignal.timeout(60000),
+      })
+      const d = await r.json()
+      if (d.erro) {
+        setMensagens((m) => [
+          ...m,
+          { id: crypto.randomUUID(), de: 'sistema', texto: `Não consegui varrer: ${d.erro}` },
+        ])
+      } else {
+        setCandidatos(d.candidatos || [])
+        if (!d.candidatos?.length) {
+          setMensagens((m) => [
+            ...m,
+            {
+              id: crypto.randomUUID(),
+              de: 'sistema',
+              texto: `Nenhum arquivo acima de ${limiteMb} MB em ${d.pasta}.`,
+            },
+          ])
+        }
+      }
+    } catch {
+      setMensagens((m) => [
+        ...m,
+        { id: crypto.randomUUID(), de: 'sistema', texto: 'Não consegui falar com o agente.' },
+      ])
+    } finally {
+      setVarrendo(false)
+    }
+  }
+
+  const proporDoCandidato = async (c: Candidato) => {
+    setDecidindo(c.caminho)
+    try {
+      const r = await fetch(`${AGENTE}/propor`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          caminho: c.caminho,
+          motivo: c.dias_parado > 180 ? `parado há ${c.dias_parado} dias` : 'arquivo grande',
+          risco: c.tipo === 'documento' ? 'alto' : 'baixo',
+        }),
+      })
+      const d = await r.json()
+      if (d.erro) {
+        setMensagens((m) => [
+          ...m,
+          { id: crypto.randomUUID(), de: 'sistema', texto: d.erro as string },
+        ])
+      } else {
+        setCandidatos((lista) => lista.filter((x) => x.caminho !== c.caminho))
+        buscarPropostas()
+      }
+    } catch {
+      setMensagens((m) => [
+        ...m,
+        { id: crypto.randomUUID(), de: 'sistema', texto: 'Não consegui falar com o agente.' },
+      ])
+    } finally {
+      setDecidindo(null)
+    }
+  }
+
+  const decidir = async (id: string, acao: 'aprovar' | 'recusar') => {
+    setDecidindo(id)
+    try {
+      const r = await fetch(`${AGENTE}/${acao}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      })
+      const d = await r.json()
+      if (d.erro) {
+        setMensagens((m) => [
+          ...m,
+          { id: crypto.randomUUID(), de: 'sistema', texto: d.erro as string },
+        ])
+      } else {
+        const texto =
+          acao === 'aprovar'
+            ? `Movido para a quarentena (${d.quarentena}). Dá para restaurar até ${d.expira_em}.`
+            : 'Proposta recusada. O arquivo continua onde estava.'
+        setMensagens((m) => [...m, { id: crypto.randomUUID(), de: 'sistema', texto }])
+      }
+    } catch {
+      setMensagens((m) => [
+        ...m,
+        { id: crypto.randomUUID(), de: 'sistema', texto: 'Não consegui falar com o agente.' },
+      ])
+    } finally {
+      setDecidindo(null)
+      buscarPropostas()
+    }
+  }
+
   const aoTeclar = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
@@ -184,7 +324,7 @@ export default function AgenteLocal() {
               {tagEstado()}
             </div>
             <p className="text-xs text-slate-500">
-              Lê seus arquivos e responde. Só leitura — nada é apagado nem movido.
+              Lê seus arquivos e propõe. Nada sai do lugar sem você aprovar.
             </p>
           </div>
         </div>
@@ -209,6 +349,118 @@ export default function AgenteLocal() {
             </p>
           </CardContent>
         </Card>
+      )}
+
+      <div className="shrink-0 mt-3 flex items-center gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 text-[11px] border-slate-300"
+          disabled={varrendo}
+          onClick={varrer}
+        >
+          {varrendo ? 'Varrendo...' : `Ver arquivos acima de ${limiteMb} MB em Downloads`}
+        </Button>
+        {candidatos.length > 0 && (
+          <span className="text-[11px] text-slate-500">
+            {candidatos.length} acima de {limiteMb} MB — escolha o que pode sair
+          </span>
+        )}
+      </div>
+
+      {candidatos.length > 0 && (
+        <div className="shrink-0 mt-2 rounded-xl border border-slate-300 bg-white px-3 py-2.5">
+          <div className="space-y-2">
+            {candidatos.map((c) => (
+              <div
+                key={c.caminho}
+                className="flex flex-wrap items-center gap-2 border-b border-slate-100 last:border-0 pb-2 last:pb-0"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-xs font-semibold text-slate-900 break-all">{c.nome}</span>
+                    <span className="text-[10px] text-slate-500">{c.tamanho_legivel}</span>
+                    {c.dias_parado > 180 && (
+                      <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5">
+                        parado há {c.dias_parado} dias
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-500">{c.tipo}</div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-[11px] border-slate-300"
+                  disabled={decidindo === c.caminho}
+                  onClick={() => proporDoCandidato(c)}
+                >
+                  Propor remoção
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {propostas.length > 0 && (
+        <div className="shrink-0 mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+            <span className="text-xs font-semibold text-amber-900">
+              {propostas.length === 1
+                ? '1 proposta esperando você'
+                : `${propostas.length} propostas esperando você`}
+            </span>
+            <span className="text-[11px] text-amber-700">nada foi movido ainda</span>
+          </div>
+          <div className="space-y-2">
+            {propostas.map((p) => {
+              const alto = p.risco === 'alto'
+              return (
+                <div
+                  key={p.id}
+                  className="bg-white rounded-lg border border-amber-200 px-2.5 py-2 flex flex-wrap items-center gap-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-semibold text-slate-900 break-all">
+                        {p.nome}
+                      </span>
+                      <span className="text-[10px] text-slate-500">{p.tamanho_legivel}</span>
+                      {alto && (
+                        <span className="text-[10px] font-semibold text-red-700 bg-red-50 border border-red-200 rounded px-1.5">
+                          risco alto
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-600 truncate" title={p.caminho}>
+                      {p.motivo}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[11px] border-slate-300"
+                    disabled={decidindo === p.id}
+                    onClick={() => decidir(p.id, 'recusar')}
+                  >
+                    Recusar
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-7 text-[11px] bg-slate-800 hover:bg-slate-900"
+                    disabled={decidindo === p.id || alto}
+                    title={alto ? 'Risco alto: não executo por aqui' : 'Move para a quarentena'}
+                    onClick={() => decidir(p.id, 'aprovar')}
+                  >
+                    {decidindo === p.id ? '...' : 'Aprovar'}
+                  </Button>
+                </div>
+              )
+            })}
+          </div>
+        </div>
       )}
 
       <div className="flex-1 min-h-0 overflow-y-auto py-6 space-y-4 px-1" role="region" aria-label="Conversa">

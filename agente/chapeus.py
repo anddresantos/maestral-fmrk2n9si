@@ -32,6 +32,7 @@ FERRAMENTAS_VALIDAS = {
     "buscar_por_nome",
     "consultar_quarentena",
     "propor_remocao",
+    "candidatos",
 }
 
 MODOS_VALIDOS = {"uma_rodada", "ciclo"}
@@ -329,6 +330,29 @@ ESQUEMAS = {
                         "type": "string",
                         "description": "Opcional: filtra pelo arquivo de origem.",
                     }
+                },
+            },
+        },
+    },
+    "candidatos": {
+        "type": "function",
+        "function": {
+            "name": "candidatos",
+            "description": (
+                "Lista arquivos grandes de uma pasta que merecem uma decisao de remocao. "
+                "Varredura de codigo, nao do modelo."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "pasta": {
+                        "type": "string",
+                        "description": "Pasta a varrer. Padrao: ~/Downloads",
+                    },
+                    "tamanho_min_mb": {
+                        "type": "integer",
+                        "description": "Tamanho minimo em MB. Padrao 100.",
+                    },
                 },
             },
         },

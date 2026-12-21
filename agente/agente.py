@@ -86,11 +86,14 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
 
         if not chamadas:
             # modelo respondeu sem pedir ferramenta: fim do ciclo
+            conteudo = msg.get("content", "")
+            correcao = _checar_mentira(conteudo, usadas, chapeu)
             return {
                 "chapeu": chapeu_nome,
-                "resposta": msg.get("content", ""),
+                "resposta": correcao or conteudo,
                 "ferramentas_usadas": usadas,
                 "rodadas": rodada,
+                **({"resposta_substituida": True} if correcao else {}),
             }
 
         # registra a mensagem do modelo (com as chamadas) no histórico
@@ -131,6 +134,53 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
         "incompleto": True,
     }
 
+
+
+# ---------------------------------------------------------------------------
+# trava contra resposta inventada
+# ---------------------------------------------------------------------------
+
+# palavras que afirmam ter proposto algo
+_AFIRMA_PROPOSTA = (
+    "propus",
+    "proposta",
+    "proposto",
+    "enviei para a quarentena",
+    "mandei para a quarentena",
+    "vou remover",
+    "removi",
+    "movi para",
+    "apaguei",
+    "já está na quarentena",
+    "ja esta na quarentena",
+)
+
+
+def _checar_mentira(resposta: str, ferramentas_usadas: list, chapeu: dict) -> str | None:
+    """
+    Devolve um texto de correcao quando o modelo afirma ter proposto algo
+    sem ter chamado a ferramenta que propoe.
+
+    O llama3.1:8b inventa com confianca. Este bloco e a rede embaixo do trapézio:
+    se ele disser "propus remover X" e 'propor_remocao' nao estiver na lista,
+    a resposta e trocada — o usuario nao ve promessa que nao aconteceu.
+    """
+    if "propor_remocao" not in chapeu.get("ferramentas", []):
+        return None  # este chapeu nao propoe; a trava nao se aplica
+
+    if "propor_remocao" in ferramentas_usadas:
+        return None  # chamou de verdade
+
+    texto = (resposta or "").lower()
+    afirmou = [p for p in _AFIRMA_PROPOSTA if p in texto]
+    if not afirmou:
+        return None
+
+    return (
+        "Nao propus nada nesta resposta. Eu ia dizer que tinha proposto, mas nao chamei "
+        "a ferramenta que registra a proposta — entao nada apareceu na sua aba Arquivos. "
+        "Tente de novo com o nome exato do arquivo, ou peca para eu listar a pasta primeiro."
+    )
 
 
 PAGINA = """<!doctype html>
@@ -227,6 +277,24 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corpo)
             return
+        if self.path.startswith("/candidatos"):
+            # varredura deterministica: nao passa pelo modelo
+            from urllib.parse import urlparse, parse_qs
+            q = parse_qs(urlparse(self.path).query)
+            pasta = (q.get("pasta") or [""])[0]
+            try:
+                minimo = int((q.get("minimo_mb") or ["100"])[0])
+            except ValueError:
+                minimo = 100
+            try:
+                dados = ferramentas.executar(
+                    "candidatos", {"pasta": pasta, "tamanho_min_mb": minimo}
+                )
+            except Exception as e:
+                self._responder(500, {"erro": f"falha na varredura: {e}"})
+                return
+            self._responder(400 if "erro" in dados else 200, dados)
+            return
         if self.path == "/propostas":
             try:
                 dados = propostas.pendentes()
@@ -261,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
             self._responder(404, {"erro": "use / (a pagina), GET /saude ou POST /perguntar"})
 
     def do_POST(self):
-        if self.path not in ("/perguntar", "/aprovar", "/recusar"):
+        if self.path not in ("/perguntar", "/aprovar", "/recusar", "/propor"):
             self._responder(404, {"erro": "roteiro desconhecido"})
             return
         tamanho = int(self.headers.get("Content-Length", 0))
@@ -269,6 +337,30 @@ class Handler(BaseHTTPRequestHandler):
             corpo = json.loads(self.rfile.read(tamanho).decode("utf-8"))
         except Exception:
             self._responder(400, {"erro": "corpo inválido, esperado JSON"})
+            return
+
+        # propor: a tela pede a proposta direto, sem passar pelo modelo.
+        # O modelo de 8B inventava recusa ("nao posso apagar fora das pastas
+        # permitidas") para arquivo dentro de Downloads. Aqui quem escolhe o
+        # arquivo e o usuario, clicando na lista de candidatos.
+        if self.path == "/propor":
+            caminho = (corpo.get("caminho") or "").strip()
+            if not caminho:
+                self._responder(400, {"erro": "campo 'caminho' vazio"})
+                return
+            try:
+                resultado = ferramentas.executar(
+                    "propor_remocao",
+                    {
+                        "caminho": caminho,
+                        "motivo": corpo.get("motivo", ""),
+                        "risco": corpo.get("risco", "medio"),
+                    },
+                )
+            except Exception as e:
+                self._responder(500, {"erro": f"falha ao propor: {type(e).__name__}: {e}"})
+                return
+            self._responder(400 if "erro" in resultado else 200, resultado)
             return
 
         # aprovar e recusar: o unico caminho que toca no disco do usuario

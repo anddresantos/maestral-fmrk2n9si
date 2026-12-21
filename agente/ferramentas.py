@@ -429,6 +429,83 @@ def consultar_quarentena(caminho: str = "") -> dict:
     }
 
 
+def candidatos(pasta: str = "", tamanho_min_mb: int = 100, limite: int = 15) -> dict:
+    """
+    Lista deterministica de arquivos que merecem uma decisao de remocao.
+
+    Nao passa pelo modelo: e uma varredura de codigo. O modelo decide mal
+    (em 21/12 inventou "nao posso apagar arquivos fora das pastas permitidas"
+    para um arquivo dentro de Downloads), entao a lista que o usuario ve na
+    tela nao depende dele.
+
+    Criterio: arquivo acima de tamanho_min_mb, mais novo primeiro, so em
+    pasta permitida e fora das proibidas.
+    """
+    raiz = pasta or os.path.expanduser("~/Downloads")
+    try:
+        alvo = validar(raiz)
+    except CaminhoRecusado as e:
+        return {"erro": str(e)}
+
+    if not os.path.isdir(alvo):
+        return {"erro": f"não é uma pasta: {alvo}"}
+
+    minimo = max(1, tamanho_min_mb) * 1024 * 1024
+    achados = []
+
+    for base, dirs, arquivos in os.walk(alvo):
+        # nao desce em pasta proibida (a lista vive aqui, nao no quarentena.py)
+        mantidas = []
+        for d in dirs:
+            filho = os.path.join(base, d)
+            real = os.path.realpath(filho)
+            bloqueada = False
+            for proibida in PASTAS_PROIBIDAS:
+                pr = os.path.realpath(os.path.expanduser(proibida))
+                if real == pr or real.startswith(pr + os.sep):
+                    bloqueada = True
+                    break
+            if not bloqueada and not os.path.islink(filho):
+                mantidas.append(d)
+        dirs[:] = mantidas
+        for nome in arquivos:
+            caminho = os.path.join(base, nome)
+            try:
+                if os.path.islink(caminho):
+                    continue
+                tamanho = os.path.getsize(caminho)
+                if tamanho < minimo:
+                    continue
+                stat = os.stat(caminho)
+            except OSError:
+                continue
+
+            achados.append(
+                {
+                    "caminho": caminho,
+                    "nome": nome,
+                    "bytes": tamanho,
+                    "tamanho_legivel": _legivel(tamanho),
+                    "modificado_em": time.strftime("%Y-%m-%d", time.localtime(stat.st_mtime)),
+                    "dias_parado": int((time.time() - stat.st_mtime) / 86400),
+                    "tipo": _tipo(nome),
+                }
+            )
+
+    achados.sort(key=lambda a: a["bytes"], reverse=True)
+
+    return {
+        "pasta": alvo,
+        "minimo_mb": tamanho_min_mb,
+        "quantidade": len(achados[:limite]),
+        "total_na_pasta": len(achados),
+        "bytes_total": sum(a["bytes"] for a in achados),
+        "total_legivel": _legivel(sum(a["bytes"] for a in achados)),
+        "candidatos": achados[:limite],
+        "origem": "varredura de codigo, sem modelo de IA",
+    }
+
+
 def propor_remocao(caminho: str, motivo: str = "", risco: str = "medio") -> dict:
     """
     Registra uma PROPOSTA de remocao. NAO move nada.
@@ -461,6 +538,7 @@ FERRAMENTAS_LEITURA = {
     "achar_duplicados": achar_duplicados,
     "buscar_por_nome": buscar_por_nome,
     "consultar_quarentena": consultar_quarentena,
+    "candidatos": candidatos,
 }
 
 
