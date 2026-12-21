@@ -34,7 +34,7 @@ export default function AgentChat() {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
-    document.title = 'Chat com o Agente | Agente de Integração Cerebral'
+    document.title = 'Chat com o Agente | maestral'
   }, [])
 
   useEffect(() => {
@@ -75,7 +75,7 @@ export default function AgentChat() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold text-slate-900">Agente de Integração Cerebral</h1>
+              <h1 className="text-lg font-bold text-slate-900">Chat com o Agente</h1>
               <Badge
                 variant="outline"
                 className="text-[11px] capitalize border-indigo-200 bg-indigo-50/50 text-indigo-700"
@@ -84,7 +84,7 @@ export default function AgentChat() {
               </Badge>
             </div>
             <p className="text-xs text-slate-500">
-              Pergunte sobre conexões cognitivas, fluxos de informação e delegação de funções.
+              Perguntas sobre o seu mapa. Ele responde com regras fixas — não é o modelo de IA.
             </p>
           </div>
         </div>
@@ -235,7 +235,7 @@ export default function AgentChat() {
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-xs flex items-center gap-2 text-xs text-slate-500">
               <RefreshCw className="h-3.5 w-3.5 animate-spin text-indigo-600" />
-              <span>O Agente está correlacionando seus módulos e analisando a topologia...</span>
+              <span>Aplicando as regras do mapa...</span>
             </div>
           </div>
         )}

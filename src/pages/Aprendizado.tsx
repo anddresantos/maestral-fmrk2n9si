@@ -124,7 +124,7 @@ export default function Aprendizado() {
               Aprendizado
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              Gerencie os temas que seu cérebro digital está estudando, com nível, status e sessões.
+              O que você está estudando.
             </p>
           </div>
           <Button onClick={() => void requestAgentSuggestions()} className="gap-2">
@@ -136,7 +136,7 @@ export default function Aprendizado() {
         {/* Resumo */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { label: 'Temas cadastrados', value: summary.total },
+            { label: 'Temas', value: summary.total },
             { label: 'Em andamento', value: summary.ativos },
             { label: 'Concluídos', value: summary.concluidos },
             { label: 'Progresso médio', value: `${summary.progressoMedio}%` },
@@ -155,10 +155,10 @@ export default function Aprendizado() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg font-bold text-slate-900">
               <PlusCircle className="h-5 w-5 text-indigo-600" aria-hidden="true" />
-              Novo tema de aprendizado
+              Novo tema
             </CardTitle>
             <CardDescription className="text-xs text-slate-500">
-              Vincule o tema a uma parte do mapa: o progresso dela avança junto com os estudos.
+              Escolha a parte do mapa que esse estudo alimenta.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -179,7 +179,7 @@ export default function Aprendizado() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="tema-modulo">Parte responsável</Label>
+                <Label htmlFor="tema-modulo">Parte</Label>
                 <Select value={newModuleId || modules[0]?.id} onValueChange={setNewModuleId}>
                   <SelectTrigger id="tema-modulo">
                     <SelectValue placeholder="Escolha a parte" />
@@ -239,9 +239,9 @@ export default function Aprendizado() {
         {filtered.length === 0 ? (
           <Card className="border-dashed bg-white/60">
             <CardContent className="py-10 text-center">
-              <p className="text-sm font-medium text-slate-700">Nenhum tema nesta visão ainda.</p>
+              <p className="text-sm font-medium text-slate-700">Nenhum tema aqui.</p>
               <p className="text-xs text-slate-500 mt-1">
-                Adicione um tema acima ou peça sugestões de estudo ao agente.
+                Adicione acima.
               </p>
             </CardContent>
           </Card>
@@ -260,7 +260,7 @@ export default function Aprendizado() {
                   </div>
                   <CardDescription className="text-xs text-slate-500">
                     Parte: {moduleName(topic.moduleId)} • Nível {LEVEL_LABELS[topic.level]} •{' '}
-                    {topic.sessions} sessão(ões)
+                    {topic.sessions} sessões
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -335,11 +335,11 @@ export default function Aprendizado() {
 
         {/* Ponte com o Chat */}
         <p className="text-xs text-slate-500">
-          Dica: no{' '}
+          Dica: em{' '}
           <Link to="/chat" className="font-medium text-indigo-600 underline">
             Chat com o Agente
           </Link>{' '}
-          você pode pedir um plano de treinamento — ao aceitar, os temas entram direto nesta fila.
+          peça um plano e os temas entram aqui.
         </p>
       </div>
     </div>

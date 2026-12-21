@@ -103,12 +103,11 @@ export default function Suggestions() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-900">Sugestões do Agente</h1>
-            <Badge className="bg-indigo-600 text-white text-xs">{pendingCount} pendente(s)</Badge>
+            <h1 className="text-2xl font-bold text-slate-900">Sugestões</h1>
+            <Badge className="bg-indigo-600 text-white text-xs">{pendingCount} pendentes</Badge>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Veja as propostas de ligações e delegações formuladas pela IA. Aceite para aplicar
-            automaticamente ao mapa, recuse ou personalize os termos.
+            Ideias de ligação e delegação. Aceite para aplicar ao mapa.
           </p>
         </div>
 
@@ -345,7 +344,7 @@ export default function Suggestions() {
                       {isAccepted && (
                         <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-100/70 px-3 py-1 rounded-full">
                           <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>Aplicado com sucesso ao seu cérebro digital</span>
+                          <span>Aplicado ao mapa</span>
                         </div>
                       )}
 
@@ -377,9 +376,9 @@ export default function Suggestions() {
         >
           <DialogContent className="max-w-lg bg-white">
             <DialogHeader>
-              <DialogTitle>Personalizar Sugestão da IA</DialogTitle>
+              <DialogTitle>Ajustar sugestão</DialogTitle>
               <DialogDescription>
-                Ajuste os parâmetros propostos antes de aplicar as mudanças na sua rede neural.
+                Ajuste antes de aplicar ao mapa.
               </DialogDescription>
             </DialogHeader>
 

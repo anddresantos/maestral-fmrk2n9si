@@ -634,8 +634,7 @@ export default function MapEditor() {
         <div className="absolute bottom-4 left-4 z-20 bg-white/90 backdrop-blur-sm border border-slate-200 rounded-xl px-3 py-2 text-[11px] text-slate-600 shadow-sm max-w-sm hidden sm:flex items-center gap-2">
           <HelpCircle className="h-4 w-4 text-indigo-600 shrink-0" aria-hidden="true" />
           <span>
-            Arraste os nós para organizar seu fluxo de raciocínio. Clique em &quot;Ligar parte&quot;
-            para traçar uma nova linha entre módulos.
+            Arraste para organizar. &quot;Ligar parte&quot; cria uma linha entre dois módulos.
           </span>
         </div>
       </div>
@@ -644,9 +643,9 @@ export default function MapEditor() {
       <Dialog open={isNewConnectionModalOpen} onOpenChange={setIsNewConnectionModalOpen}>
         <DialogContent className="max-w-md bg-white">
           <DialogHeader>
-            <DialogTitle>Conectar Duas Partes do Cérebro</DialogTitle>
+            <DialogTitle>Ligar duas partes</DialogTitle>
             <DialogDescription>
-              Estabeleça uma via de transmissão de dados ou decisões entre dois módulos.
+              Uma parte passa informação para outra.
             </DialogDescription>
           </DialogHeader>
 

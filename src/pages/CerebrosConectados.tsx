@@ -123,11 +123,10 @@ export default function CerebrosConectados() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg font-bold text-slate-900">
               <Bot className="h-5 w-5 text-indigo-600" aria-hidden="true" />
-              Adicionar um cérebro à rede
+              Adicionar cérebro
             </CardTitle>
             <CardDescription className="text-xs text-slate-500">
-              Pareie o Cérebro Companheiro de exemplo ou importe um snapshot .json de outro cérebro.
-              O cérebro ativo pode ser exportado a qualquer momento.
+              Pareie o cérebro de exemplo ou importe um .json de outro cérebro.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
@@ -166,7 +165,7 @@ export default function CerebrosConectados() {
         {linkedBrains.length === 0 ? (
           <Card className="border-dashed bg-white/60">
             <CardContent className="py-10 text-center">
-              <p className="text-sm font-medium text-slate-700">Nenhum cérebro pareado ainda.</p>
+              <p className="text-sm font-medium text-slate-700">Nenhum cérebro pareado.</p>
               <p className="text-xs text-slate-500 mt-1">
                 Pareie o Cérebro Companheiro para começar a treinar e expandir seu cérebro
                 principal.
@@ -187,7 +186,7 @@ export default function CerebrosConectados() {
                     </Badge>
                   </div>
                   <CardDescription className="text-xs text-slate-500">
-                    {brain.state.modules.length} parte(s) • pareado em {formatDate(brain.pairedAt)}
+                    {brain.state.modules.length} partes • {formatDate(brain.pairedAt)}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -224,11 +223,10 @@ export default function CerebrosConectados() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg font-bold text-slate-900">
               <Link2 className="h-5 w-5 text-indigo-600" aria-hidden="true" />
-              Criar ponte entre cérebros
+              Criar ponte
             </CardTitle>
             <CardDescription className="text-xs text-slate-500">
-              Conecte uma parte do cérebro ativo a uma parte do cérebro pareado: o contexto passa a
-              circular entre os dois.
+              Ligue uma parte daqui a uma parte do outro cérebro.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -275,7 +273,7 @@ export default function CerebrosConectados() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="ponte-destino">Parte no cérebro de destino</Label>
+                  <Label htmlFor="ponte-destino">Parte no destino</Label>
                   <Select
                     value={bridgeToModule}
                     onValueChange={setBridgeToModule}

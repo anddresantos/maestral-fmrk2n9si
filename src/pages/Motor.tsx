@@ -244,7 +244,7 @@ export default function Motor() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Motor</h1>
           <p className="text-sm text-muted-foreground">
-            Conversa direta com o seu Ollama local; ele decide e o Maestral executa.
+            O modelo local decide; o maestral executa.
           </p>
         </div>
         <div className="flex items-center gap-2" role="status">
@@ -322,8 +322,8 @@ export default function Motor() {
             {messages.length === 0 && (
               <div className="m-auto max-w-sm text-center text-sm text-muted-foreground">
                 <Sparkles className="mx-auto mb-2 h-6 w-6" aria-hidden="true" />
-                Digite o objetivo da sessão. O Maestral envia o estado do cérebro ao motor, executa
-                as cartas que ele devolver e segue o loop até você parar.
+                Digite o objetivo. O modelo recebe o estado do cérebro, devolve as
+                cartas e o maestral executa, até você parar.
               </div>
             )}
             {messages.map((msg) => {

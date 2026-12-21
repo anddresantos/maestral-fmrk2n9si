@@ -34,14 +34,13 @@ export default function Dashboard() {
         <div className="relative z-10 max-w-2xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-200/60 border border-sky-300 text-sky-900 text-xs font-medium backdrop-blur-sm">
             <Sparkles className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
-            <span>Ecossistema Mental Ativo</span>
+            <span>Seu maestral</span>
           </div>
           <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
-            Seu Cérebro Digital Integrado
+            Seu cérebro
           </h1>
           <p className="text-slate-700 text-sm sm:text-base leading-relaxed">
-            Mapeie visualmente os módulos que compõem sua inteligência de trabalho, conecte canais
-            de comunicação e use o agente de IA para delegar funções sem atrito cognitivo.
+            As partes do seu trabalho, ligadas entre si.
           </p>
 
           <div className="pt-2 flex flex-wrap gap-3">
@@ -98,7 +97,7 @@ export default function Dashboard() {
         <Card className="border-slate-200/80 bg-white shadow-xs">
           <CardHeader className="p-4 pb-2">
             <CardDescription className="text-xs font-medium text-slate-500">
-              Partes (Módulos)
+              Partes
             </CardDescription>
             <div className="flex items-center justify-between">
               <span className="text-2xl font-bold text-slate-900">{modules.length}</span>
@@ -108,14 +107,14 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-4 pt-1">
-            <p className="text-xs text-slate-500">Nós do sistema neural</p>
+            <p className="text-xs text-slate-500">módulos no mapa</p>
           </CardContent>
         </Card>
 
         <Card className="border-slate-200/80 bg-white shadow-xs">
           <CardHeader className="p-4 pb-2">
             <CardDescription className="text-xs font-medium text-slate-500">
-              Linhas Conectadas
+              Ligações
             </CardDescription>
             <div className="flex items-center justify-between">
               <span className="text-2xl font-bold text-slate-900">{connections.length}</span>
@@ -125,14 +124,14 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-4 pt-1">
-            <p className="text-xs text-slate-500">Vias de comunicação ativas</p>
+            <p className="text-xs text-slate-500">conexões</p>
           </CardContent>
         </Card>
 
         <Card className="border-slate-200/80 bg-white shadow-xs">
           <CardHeader className="p-4 pb-2">
             <CardDescription className="text-xs font-medium text-slate-500">
-              Delegações Registradas
+              Delegações
             </CardDescription>
             <div className="flex items-center justify-between">
               <span className="text-2xl font-bold text-slate-900">{delegations.length}</span>
@@ -142,14 +141,14 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-4 pt-1">
-            <p className="text-xs text-slate-500">Funções repassadas entre partes</p>
+            <p className="text-xs text-slate-500">tarefas passadas adiante</p>
           </CardContent>
         </Card>
 
         <Card className="border-slate-200/80 bg-white shadow-xs">
           <CardHeader className="p-4 pb-2">
             <CardDescription className="text-xs font-medium text-slate-500">
-              Sugestões Pendentes
+              Sugestões
             </CardDescription>
             <div className="flex items-center justify-between">
               <span className="text-2xl font-bold text-amber-600">{pendingSuggestions.length}</span>
@@ -159,7 +158,7 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="p-4 pt-1">
-            <p className="text-xs text-slate-500">Geradas pelo agente de regras</p>
+            <p className="text-xs text-slate-500">esperando você decidir</p>
           </CardContent>
         </Card>
       </section>
@@ -170,7 +169,7 @@ export default function Dashboard() {
         <div className="lg:col-span-2 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Módulos do seu Cérebro Digital</h2>
+              <h2 className="text-lg font-bold text-slate-900">Suas partes</h2>
               <p className="text-xs text-slate-500">
                 Selecione qualquer parte para inspecionar conexões e delegações associadas
               </p>

@@ -105,14 +105,13 @@ export default function Delegations() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-900">Delegações de Função</h1>
+            <h1 className="text-2xl font-bold text-slate-900">Delegações</h1>
             <Badge className="bg-emerald-600 text-white text-xs">
-              {delegations.length} ativa(s)
+              {delegations.length} ativas
             </Badge>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Veja exatamente que função cada parte do seu cérebro repassa para outra, com divisão
-            clara de tarefas e responsabilidades cognitivas.
+            Quem passa o quê para quem.
           </p>
         </div>
 
@@ -146,9 +145,9 @@ export default function Delegations() {
       </div>
 
       {/* Cards de Balanço de Carga Cognitiva */}
-      <section aria-label="Balanço de Carga de Delegações">
+      <section aria-label="Quanto cada módulo delega">
         <h2 className="text-sm font-bold text-slate-800 mb-3">
-          Distribuição de Carga entre Módulos
+          Quanto cada um delega
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
           {moduleDelegationStats.map(({ module: m, sent, received }) => (
@@ -185,10 +184,10 @@ export default function Delegations() {
           <div className="flex items-center justify-between">
             <div>
               <CardTitle className="text-base font-bold text-slate-900">
-                Resumo Geral das Delegações Ativas
+                As {delegations.length} delegações
               </CardTitle>
               <CardDescription className="text-xs text-slate-500">
-                Relação direta de origem, função delegada, destino e status operacional.
+                De onde sai, o que é passado, para quem.
               </CardDescription>
             </div>
           </div>
@@ -345,7 +344,7 @@ export default function Delegations() {
       <Dialog open={isNewDelegationModalOpen} onOpenChange={setIsNewDelegationModalOpen}>
         <DialogContent className="max-w-md bg-white">
           <DialogHeader>
-            <DialogTitle>Cadastrar Nova Delegação</DialogTitle>
+            <DialogTitle>Nova delegação</DialogTitle>
             <DialogDescription>
               Defina qual função uma parte do cérebro repassa para outra cumprir.
             </DialogDescription>
@@ -353,7 +352,7 @@ export default function Delegations() {
 
           <div className="space-y-4 py-2">
             <div>
-              <Label className="text-xs font-semibold">Parte que Delega (Origem)</Label>
+              <Label className="text-xs font-semibold">Quem passa</Label>
               <Select value={fromModuleId} onValueChange={setFromModuleId}>
                 <SelectTrigger className="mt-1">
                   <SelectValue placeholder="Escolha a origem" />
@@ -369,7 +368,7 @@ export default function Delegations() {
             </div>
 
             <div>
-              <Label className="text-xs font-semibold">Parte que Executa (Destino)</Label>
+              <Label className="text-xs font-semibold">Quem recebe</Label>
               <Select value={toModuleId} onValueChange={setToModuleId}>
                 <SelectTrigger className="mt-1">
                   <SelectValue placeholder="Escolha o destino" />

@@ -78,9 +78,9 @@ export default function Settings() {
             <SettingsIcon className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">Configurações do Agente</h1>
+            <h1 className="text-2xl font-bold text-slate-900">Configurações</h1>
             <p className="text-xs text-slate-500">
-              Personalize o comportamento do agente de IA e a gestão do seu cérebro digital.
+              Como o agente se comporta.
             </p>
           </div>
         </div>
@@ -97,7 +97,7 @@ export default function Settings() {
               </CardTitle>
             </div>
             <CardDescription className="text-xs text-slate-500">
-              Escolha como o agente de regras formula sugestões no chat e nas justificativas.
+              Como ele escreve as sugestões.
             </CardDescription>
           </CardHeader>
 
@@ -121,14 +121,13 @@ export default function Settings() {
                   <RadioGroupItem value="detalhado" id="style-detalhado" className="mt-1" />
                   <div className="space-y-1">
                     <span className="font-bold text-sm text-slate-900 block">
-                      Mais Detalhista & Analítico
+                      Detalhado
                     </span>
                     <p className="text-xs text-slate-500 leading-relaxed">
-                      Explica os impactos cognitivos, motivos lógicos de cada conexão sugerida e
-                      como as funções delegadas evitam sobrecarga mental.
+                      Explica o porquê de cada sugestão.
                     </p>
                     <div className="pt-1 text-[11px] text-indigo-700 font-medium">
-                      Ideal para planejamento estratégico e reflexão profunda.
+                      Para planejar com calma.
                     </div>
                   </div>
                 </label>
@@ -212,7 +211,7 @@ export default function Settings() {
                   Privacidade Total e Processamento Local
                 </span>
                 <p className="text-xs text-slate-500">
-                  Todas as regras cognitivas rodam 100% no seu navegador. Nenhum dado ou texto é
+                  Tudo roda no seu navegador. Nenhum dado ou texto é
                   transmitido para servidores externos.
                 </p>
               </div>
