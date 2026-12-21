@@ -401,12 +401,56 @@ def buscar_por_nome(caminho: str, termo: str, limite: int = 50) -> dict:
 
 
 def consultar_quarentena(caminho: str = "") -> dict:
-    """Ainda não existe: a quarentena é a etapa 3. Devolve vazio, sem erro."""
+    """O que esta na quarentena agora, e quanto ocupa."""
+    try:
+        import quarentena as q
+    except ImportError as e:
+        return {"disponivel": False, "motivo": f"quarentena indisponivel: {e}", "itens": []}
+
+    try:
+        dados = q.listar()
+    except Exception as e:
+        return {"disponivel": False, "motivo": f"falha ao ler a quarentena: {e}", "itens": []}
+
+    itens = dados.get("itens", [])
+    if caminho:
+        alvo = os.path.abspath(os.path.expanduser(caminho))
+        itens = [
+            i for i in itens
+            if i.get("origem") and os.path.abspath(i["origem"]) == alvo
+        ]
+
     return {
-        "disponivel": False,
-        "motivo": "A quarentena ainda não foi construída (etapa 3).",
-        "itens": [],
+        "disponivel": True,
+        "quantidade": len(itens),
+        "total_legivel": dados.get("total_legivel"),
+        "itens": itens,
+        "regra": "nada aqui foi apagado. Todo item pode ser restaurado ao lugar original.",
     }
+
+
+def propor_remocao(caminho: str, motivo: str = "", risco: str = "medio") -> dict:
+    """
+    Registra uma PROPOSTA de remocao. NAO move nada.
+
+    Esta e a unica ferramenta de escrita do agente, e mesmo ela nao escreve
+    no disco do usuario: so cria um arquivo de proposta em ~/.maestral/propostas/.
+    Quem move o arquivo e o usuario, aprovando na tela.
+    """
+    try:
+        import propostas
+    except ImportError as e:
+        return {"ok": False, "erro": f"fila de propostas indisponivel: {e}"}
+
+    resultado = propostas.nova(caminho, motivo, risco)
+    if "erro" in resultado:
+        return resultado
+
+    resultado["aviso"] = (
+        "Nada foi movido. Esta proposta aparece na aba Arquivos esperando aprovacao. "
+        "Voce ainda pode recusar."
+    )
+    return resultado
 
 
 # Mapa nome -> função, usado pelo agente.
@@ -420,6 +464,13 @@ FERRAMENTAS_LEITURA = {
 }
 
 
+# Escrita: registra proposta, nunca mexe no disco do usuario.
+# Separada de proposito: so o chapeu Braco Motor recebe esta.
+FERRAMENTAS_PROPOSTA = {
+    "propor_remocao": propor_remocao,
+}
+
+
 # ---------------------------------------------------------------------------
 # Execução segura: o agente nunca recebe exceção, recebe um dicionário.
 # Assim o modelo lê "caminho recusado" e pode reagir, em vez de o processo cair.
@@ -427,7 +478,7 @@ FERRAMENTAS_LEITURA = {
 
 def executar(nome: str, argumentos: dict) -> dict:
     """Executa uma ferramenta pelo nome. Sempre devolve dict."""
-    funcao = FERRAMENTAS_LEITURA.get(nome)
+    funcao = FERRAMENTAS_LEITURA.get(nome) or FERRAMENTAS_PROPOSTA.get(nome)
     if funcao is None:
         return {"erro": f"ferramenta desconhecida: {nome}"}
 

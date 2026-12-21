@@ -31,6 +31,7 @@ FERRAMENTAS_VALIDAS = {
     "achar_duplicados",
     "buscar_por_nome",
     "consultar_quarentena",
+    "propor_remocao",
 }
 
 MODOS_VALIDOS = {"uma_rodada", "ciclo"}
@@ -169,9 +170,10 @@ def _palavras() -> list[tuple[str, list[str]]]:
                 "decidir",
                 "decido",
                 "recomenda",
-                "posso apagar",
-                "posso limpar",
                 "prioriza",
+                # "posso apagar" saiu daqui: quem propos remocao e o Braco Motor.
+                # O Núcleo decide sem tocar no disco; mandar "posso apagar" para
+                # ele fazia o agente responder "posso" sem ter como propor nada.
             ],
         ),
         (
@@ -189,13 +191,26 @@ def _palavras() -> list[tuple[str, list[str]]]:
         (
             "Braço Motor",
             [
+                # tudo que termina em mover arquivo para a quarentena
+                "posso apagar",
+                "posso limpar",
+                "pode apagar",
                 "mover",
                 "mova",
+                "quarentena",
+                "organizar downloads",
+                "organizar a pasta downloads",
                 "apagar",
                 "apaga",
+                "apague",
+                "remover",
+                "remova",
                 "jogar fora",
+                "jogue fora",
                 "organizar os arquivos",
+                "organizar a pasta",
                 "limpar a pasta",
+                "limpar os arquivos",
             ],
         ),
     ]
@@ -306,10 +321,44 @@ ESQUEMAS = {
         "type": "function",
         "function": {
             "name": "consultar_quarentena",
-            "description": "Lista o que está na quarentena e quanto ocupa.",
+            "description": "Lista o que esta na quarentena e quanto ocupa.",
             "parameters": {
                 "type": "object",
-                "properties": {"caminho": {"type": "string", "description": "Ignorado"}},
+                "properties": {
+                    "caminho": {
+                        "type": "string",
+                        "description": "Opcional: filtra pelo arquivo de origem.",
+                    }
+                },
+            },
+        },
+    },
+    "propor_remocao": {
+        "type": "function",
+        "function": {
+            "name": "propor_remocao",
+            "description": (
+                "Registra uma proposta de remocao para o usuario aprovar. "
+                "NAO move nem apaga nada. Use quando o usuario pedir para apagar "
+                "ou quando voce concluir que um arquivo nao serve mais."
+            ),
+            "parameters": {
+                "type": "object",
+                "required": ["caminho"],
+                "properties": {
+                    "caminho": {"type": "string", "description": "Caminho completo do arquivo"},
+                    "motivo": {
+                        "type": "string",
+                        "description": "Por que este arquivo pode sair, em uma frase.",
+                    },
+                    "risco": {
+                        "type": "string",
+                        "description": (
+                            "baixo = instalador, copia obvia; medio = parece descartavel; "
+                            "alto = documento de trabalho, NAO recomende remover."
+                        ),
+                    },
+                },
             },
         },
     },

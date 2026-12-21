@@ -24,6 +24,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import ferramentas
+import propostas
 from chapeus import CHAPEUS, escolher_chapeu, esquema_ferramentas
 
 OLLAMA = "http://localhost:11434"
@@ -158,7 +159,7 @@ PAGINA = """<!doctype html>
  .ex a{color:#79c0ff;cursor:pointer;text-decoration:none;border-bottom:1px dotted #1f6feb66}
 </style></head><body>
 <h1>maestral \u00b7 agente local</h1>
-<div class="sub">Pergunte em portugu\u00eas. Ele l\u00ea seus arquivos e responde; n\u00e3o apaga nada.</div>
+<div class="sub">Pergunte em portugu\u00eas. Ele l\u00ea seus arquivos e prop\u00f5e; nada sai do lugar sem voc\u00ea aprovar.</div>
 <textarea id="q" placeholder="o que tem de grande em Downloads?"></textarea>
 <div class="row"><button id="b">Perguntar</button><span class="tag" id="t"></span></div>
 <div id="out"></div>
@@ -226,6 +227,23 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corpo)
             return
+        if self.path == "/propostas":
+            try:
+                dados = propostas.pendentes()
+            except Exception as e:
+                self._responder(500, {"erro": f"falha ao ler as propostas: {e}"})
+                return
+            self._responder(200, dados)
+            return
+        if self.path == "/quarentena":
+            try:
+                import quarentena as q
+                dados = q.listar()
+            except Exception as e:
+                self._responder(500, {"erro": f"falha ao ler a quarentena: {e}"})
+                return
+            self._responder(200, dados)
+            return
         if self.path == "/saude":
             ok = False
             try:
@@ -243,7 +261,7 @@ class Handler(BaseHTTPRequestHandler):
             self._responder(404, {"erro": "use / (a pagina), GET /saude ou POST /perguntar"})
 
     def do_POST(self):
-        if self.path != "/perguntar":
+        if self.path not in ("/perguntar", "/aprovar", "/recusar"):
             self._responder(404, {"erro": "roteiro desconhecido"})
             return
         tamanho = int(self.headers.get("Content-Length", 0))
@@ -251,6 +269,26 @@ class Handler(BaseHTTPRequestHandler):
             corpo = json.loads(self.rfile.read(tamanho).decode("utf-8"))
         except Exception:
             self._responder(400, {"erro": "corpo inválido, esperado JSON"})
+            return
+
+        # aprovar e recusar: o unico caminho que toca no disco do usuario
+        if self.path in ("/aprovar", "/recusar"):
+            ident = (corpo.get("id") or "").strip()
+            if not ident:
+                self._responder(400, {"erro": "campo 'id' vazio"})
+                return
+            try:
+                if self.path == "/aprovar":
+                    resultado = propostas.aprovar(ident)
+                else:
+                    resultado = propostas.recusar(ident, corpo.get("motivo", ""))
+            except Exception as e:
+                self._responder(500, {"erro": f"falha ao executar: {type(e).__name__}: {e}"})
+                return
+            codigo = 409 if "erro" in resultado and "já está" in str(resultado.get("erro")) else (
+                400 if "erro" in resultado else 200
+            )
+            self._responder(codigo, resultado)
             return
 
         pedido = (corpo.get("pedido") or "").strip()
