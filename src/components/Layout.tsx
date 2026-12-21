@@ -113,7 +113,7 @@ export default function Layout() {
   ]
 
   return (
-    <div className="min-h-dvh flex flex-col bg-slate-50 text-slate-900 antialiased">
+    <div className="h-screen w-full flex flex-col overflow-hidden bg-slate-50 text-slate-900 antialiased">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:ring-2 focus:ring-ring focus:shadow-md"
@@ -264,7 +264,7 @@ export default function Layout() {
         id="main"
         ref={mainRef}
         tabIndex={-1}
-        className="flex-1 flex flex-col focus:outline-none"
+        className="flex-1 flex flex-col min-h-0 overflow-y-auto focus:outline-none"
       >
         <Outlet />
       </main>

@@ -66,7 +66,7 @@ export default function AgentChat() {
   ]
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-1 flex flex-col h-[calc(100dvh-4rem)]">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-1 flex flex-col min-h-0">
       {/* Header do Chat */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
         <div className="flex items-center gap-3">
@@ -112,7 +112,7 @@ export default function AgentChat() {
 
       {/* Área de Mensagens com rolagem suave */}
       <div
-        className="flex-1 overflow-y-auto py-6 space-y-4 px-1"
+        className="flex-1 min-h-0 overflow-y-auto py-6 space-y-4 px-1"
         role="region"
         aria-label="Mensagens da conversa"
       >
@@ -262,7 +262,7 @@ export default function AgentChat() {
       </div>
 
       {/* Barra de entrada de texto */}
-      <form onSubmit={handleSendMessage} className="relative pt-1">
+      <form onSubmit={handleSendMessage} className="relative pt-1 shrink-0">
         <div className="relative rounded-2xl bg-white border border-slate-300 shadow-sm focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-100 transition-all p-2 flex items-end gap-2">
           <Textarea
             ref={textareaRef}

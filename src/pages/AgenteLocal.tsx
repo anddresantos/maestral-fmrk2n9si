@@ -172,7 +172,7 @@ export default function AgenteLocal() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-1 flex flex-col h-[calc(100dvh-4rem)]">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-1 flex flex-col min-h-0">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-2xl bg-slate-800 text-white shadow-sm">
@@ -211,7 +211,7 @@ export default function AgenteLocal() {
         </Card>
       )}
 
-      <div className="flex-1 overflow-y-auto py-6 space-y-4 px-1" role="region" aria-label="Conversa">
+      <div className="flex-1 min-h-0 overflow-y-auto py-6 space-y-4 px-1" role="region" aria-label="Conversa">
         {mensagens.length === 0 && (
           <div className="text-center text-sm text-slate-400 pt-10">
             <Bot className="h-8 w-8 mx-auto mb-3 opacity-30" />
@@ -305,7 +305,7 @@ export default function AgenteLocal() {
         <div ref={fimRef} />
       </div>
 
-      <div className="pt-2 pb-3 overflow-x-auto flex gap-2 no-scrollbar">
+      <div className="shrink-0 pt-2 pb-3 overflow-x-auto flex gap-2 no-scrollbar">
         {EXEMPLOS.map((ex) => (
           <button
             key={ex}
@@ -321,7 +321,7 @@ export default function AgenteLocal() {
         ))}
       </div>
 
-      <form onSubmit={enviar} className="relative pt-1">
+      <form onSubmit={enviar} className="relative pt-1 shrink-0">
         <div className="relative rounded-2xl bg-white border border-slate-300 shadow-sm focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-100 transition-all p-2 flex items-end gap-2">
           <Textarea
             ref={areaRef}

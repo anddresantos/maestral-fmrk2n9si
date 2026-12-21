@@ -146,14 +146,14 @@ export function analyzeBrainWithRules(
       title: `Expandir: criar "${name}" para dividir a função`,
       text: isDirect
         ? `"${mod.name}" concentra ${load} vínculos (conexões + delegações + temas). Criar uma parte auxiliar divide a carga.`
-        : `A parte "${mod.name}" está sobrecarregada: concentra ${load} vínculos entre conexões, delegações e temas de aprendizado. Para expandir o cérebro com equilíbrio, sugiro criar uma nova parte "${name}" que assuma parte do ${mod.functionName.toLowerCase()}, mantendo o mapa escalável e sem gargalo cognitivo.`,
+        : `"${mod.name}" tem ${load} vínculos. Criar "${name}" divide a carga.`,
       status: 'pendente',
       fromModuleId: mod.id,
       toModuleId: mod.id,
       expansionModule: {
         name,
         functionName: `Suporte a: ${mod.functionName}`,
-        description: `Parte nova sugerida pelo agente para dividir a função "${mod.functionName}" hoje concentrada em ${mod.name}, distribuindo conexões, delegações e temas de aprendizado.`,
+        description: `Divide a função "${mod.functionName}" que hoje está toda em ${mod.name}.`,
         tags: ['Expansão', 'Suporte'],
         color: '#4f46e5',
       },
@@ -304,7 +304,7 @@ export function analyzeBrainWithRules(
           id: uid('del'),
           type: 'delegation',
           title: taskTitle,
-          text: `Como "${fromMod.name}" já está conectado com "${toMod.name}", formalizar a delegação de "${taskTitle}" garantirá clareza operacional sem duplicidade de esforços.`,
+          text: `"${fromMod.name}" e "${toMod.name}" já estão ligados. Formalizar a passagem evita fazer a mesma coisa duas vezes.`,
           status: 'pendente',
           fromModuleId: fromMod.id,
           toModuleId: toMod.id,
@@ -339,34 +339,34 @@ export function analyzeBrainWithRules(
   if (isDirect) {
     // Estilo DIRETO: Respostas curtas, objetivas e em tópicos rápidos
     if (newSuggestions.length === 0) {
-      replyText = `Mapa equilibrado: ${modules.length} módulos, ${connections.length} conexões e ${delegations.length} delegações. Nenhuma lacuna urgente detectada no momento.`
+      replyText = `Mapa equilibrado: ${modules.length} partes, ${connections.length} ligações, ${delegations.length} delegações.`
     } else {
       const bulletList = newSuggestions
         .map((s, idx) => `${idx + 1}. [${typeLabel(s.type)}] ${s.title}`)
         .join('\n')
 
-      replyText = `Diagnóstico rápido:\n${bulletList}\n\nEnviei ${newSuggestions.length} sugestão(ões) para a sua aba de Sugestões. Você pode aceitá-las com 1 clique para aplicar ao mapa.`
+      replyText = `${bulletList}\n\nAs ${newSuggestions.length} estão na aba Sugestões.`
     }
   } else {
     // Estilo DETALHADO: Explicação aprofundada dos impactos cognitivos e organizacionais
     if (newSuggestions.length === 0) {
-      replyText = `Examinando a topologia do seu cérebro digital com ${modules.length} partes ativas, as vias neurais estão bem distribuídas. As ${connections.length} conexões existentes suportam o tráfego atual das ${delegations.length} delegações registradas sem criar gargalos óbvios. Recomendo criar novos módulos caso queira expandir uma área específica de estudo ou projeto.`
+      replyText = `Mapa equilibrado: ${modules.length} partes, ${connections.length} ligações, ${delegations.length} delegações. Nada pedindo ação agora.`
     } else {
-      let analysisOpening = 'Fiz uma análise completa da arquitetura do seu cérebro digital.'
+      let analysisOpening = 'Análise do mapa:'
       if (isAskingLearning) {
         analysisOpening =
-          'Analisando o gerenciamento do seu aprendizado: temas, níveis, sessões e possíveis planos de treinamento com apoio do Cérebro Companheiro:'
+          'Sobre o aprendizado:'
       } else if (isAskingExpansion) {
         analysisOpening =
-          'Avaliando oportunidades de expansão: partes sobrecarregadas, áreas isoladas e onde uma parte nova dividiria bem a função:'
+          'Onde o mapa pode crescer:'
       } else if (isAskingDelegation) {
         analysisOpening =
-          'Focando no fluxo de delegação de responsabilidades entre os seus módulos:'
+          'Como as tarefas passam de uma parte para outra:'
       } else if (isAskingConnection) {
-        analysisOpening = 'Avaliando as linhas de transmissão e nós com menor densidade de ligação:'
+        analysisOpening = 'Onde faltam ligações:'
       } else if (isAskingReview) {
         analysisOpening =
-          'Aqui está a auditoria das funções e sinergias do seu ecossistema cerebral:'
+          'Revisão das funções:'
       }
 
       const explanations = newSuggestions
@@ -374,23 +374,23 @@ export function analyzeBrainWithRules(
           const fromName = modules.find((m) => m.id === s.fromModuleId)?.name ?? 'Parte A'
           const toName = modules.find((m) => m.id === s.toModuleId)?.name ?? 'Parte B'
           if (s.type === 'connection') {
-            return `• Conexão sugerida (${fromName} ➔ ${toName}): ${s.text} Isso cria um canal contínuo e evita que o nó fique descompassado.`
+            return `• Ligar ${fromName} a ${toName}: ${s.text}`
           }
           if (s.type === 'delegation') {
-            return `• Delegação proposta (${fromName} ➔ ${toName}): ${s.text} Reduz a carga cognitiva liberando ${fromName} para focar estritamente em sua função primária.`
+            return `• Delegar de ${fromName} para ${toName}: ${s.text}`
           }
           if (s.type === 'study') {
             const topic = learningTopics.find((t) => t.id === s.studyTopicId)
-            return `• Sessão de estudo (${topic?.title ?? 'tema'}): ${s.text} Ao aceitar, a sessão é registrada agora e o progresso da parte responsável avança.`
+            return `• Estudar "${topic?.title ?? 'tema'}": ${s.text} Aceitar registra a sessão agora.`
           }
           if (s.type === 'expansion') {
-            return `• Expansão proposta em "${fromName}": ${s.text} Ao aceitar, a parte nova entra no mapa imediatamente.`
+            return `• Dividir "${fromName}": ${s.text} Aceitar cria a parte agora.`
           }
-          return `• Plano de treinamento: ${s.text} Ao aceitar, os temas do plano são criados/registrados e ficam prontos para ensaio com o Cérebro Companheiro.`
+          return `• Plano de treinamento: ${s.text} Aceitar cria os temas.`
         })
         .join('\n\n')
 
-      replyText = `${analysisOpening}\n\n${explanations}\n\nAdicionei essas recomendações na sua fila de Sugestões. Lá você pode aceitar cada uma para aplicar na hora, ou personalizar os detalhes antes de aplicar.`
+      replyText = `${analysisOpening}\n\n${explanations}\n\nAs ${newSuggestions.length} estão na aba Sugestões.`
     }
   }
 
