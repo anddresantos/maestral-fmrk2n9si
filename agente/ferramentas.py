@@ -89,11 +89,30 @@ def _poda(raiz: str, dirs: list) -> list:
 
 
 def _normalizar(caminho: str) -> str:
-    """Resolve ~, .., links simbólicos. Devolve caminho absoluto real."""
+    """Resolve ~, .., links simbólicos. Devolve caminho absoluto real.
+
+    Caminho relativo ("Downloads") resolve contra a pasta do usuario, NAO
+    contra o diretorio do processo. O agente roda de ~/Downloads/1-agente/,
+    entao abspath("Downloads") virava ~/Downloads/1-agente/Downloads — que
+    nao existe, e o usuario via "nao achei nada" num lugar que ele nunca pediu.
+    """
     if not caminho:
         raise CaminhoRecusado("caminho vazio")
-    expandido = os.path.expanduser(caminho)
-    absoluto = os.path.abspath(expandido)
+
+    texto = str(caminho).strip()
+    # o modelo as vezes devolve aspas em volta do caminho
+    if len(texto) >= 2 and texto[0] == texto[-1] and texto[0] in "\"'":
+        texto = texto[1:-1].strip()
+
+    if texto.startswith("~"):
+        alvo = os.path.expanduser(texto)
+    elif texto.startswith("/"):
+        alvo = texto
+    else:
+        # relativo: procura na home, nao no cwd do processo
+        alvo = os.path.join(os.path.expanduser("~"), texto)
+
+    absoluto = os.path.abspath(alvo)
     # realpath resolve symlink — senão um link dentro de ~/Downloads poderia
     # apontar para ~/Library e burlar a regra.
     return os.path.realpath(absoluto)
@@ -106,19 +125,42 @@ def validar(caminho: str) -> str:
     for proibida in PASTAS_PROIBIDAS:
         p = os.path.realpath(os.path.expanduser(proibida))
         if alvo == p or alvo.startswith(p + os.sep):
-            raise CaminhoRecusado(
-                f"'{alvo}' está numa pasta protegida ({proibida}) e não pode ser acessada."
-            )
+            raise CaminhoRecusado(f"pasta protegida: {alvo}")
 
     for permitida in PASTAS_PERMITIDAS:
         p = os.path.realpath(os.path.expanduser(permitida))
         if alvo == p or alvo.startswith(p + os.sep):
             return alvo
 
+    # lista REAL, calculada agora: o modelo inventava "Arquivos" e "Vídeos"
+    existentes = [
+        os.path.basename(os.path.expanduser(x))
+        for x in PASTAS_PERMITIDAS
+        if os.path.isdir(os.path.expanduser(x))
+    ]
     raise CaminhoRecusado(
-        f"'{alvo}' está fora das pastas permitidas. Permitidas: "
-        + ", ".join(os.path.expanduser(x) for x in PASTAS_PERMITIDAS)
+        f"caminho nao permitido: {alvo}. "
+        f"Pastas que existem nesta maquina: {', '.join(existentes)}"
     )
+
+
+def pastas_permitidas() -> dict:
+    """
+    Quais pastas o agente pode ler NESTA maquina, com o nome exato.
+
+    Existe porque o 8B inventava nomes ("Arquivos", "Vídeos") quando pedia
+    para listar as permitidas. Devolver do disco evita a adivinhacao.
+    """
+    existentes = []
+    for p in PASTAS_PERMITIDAS:
+        caminho = os.path.expanduser(p)
+        if os.path.isdir(caminho):
+            existentes.append({"nome": os.path.basename(caminho), "caminho": caminho})
+    return {
+        "quantidade": len(existentes),
+        "pastas": existentes,
+        "observacao": "So estas. Qualquer outro caminho e recusado.",
+    }
 
 
 def _tamanho(caminho: str) -> int:
@@ -539,6 +581,7 @@ FERRAMENTAS_LEITURA = {
     "buscar_por_nome": buscar_por_nome,
     "consultar_quarentena": consultar_quarentena,
     "candidatos": candidatos,
+    "pastas_permitidas": pastas_permitidas,
 }
 
 

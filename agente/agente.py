@@ -75,6 +75,7 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
     ]
 
     usadas = []
+    resultados = []  # o que as ferramentas devolveram, para conferir numeros
     for rodada in range(1, MAX_RODADAS + 1):
         resposta = chamar_ollama(modelo, mensagens, chapeu["ferramentas"])
 
@@ -85,9 +86,43 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
         chamadas = msg.get("tool_calls") or []
 
         if not chamadas:
+            # O chapéu tem ferramenta e o modelo respondeu sem ler nada.
+            # Antes de aceitar, insiste uma vez: "use a ferramenta".
+            # Sem isso o 8B as vezes recusa de forma generica
+            # ("Desculpe, mas nao posso ajudar com isso") e nao tenta.
+            if (
+                chapeu.get("ferramentas")
+                and not usadas
+                and rodada == 1
+                and msg.get("content")
+            ):
+                mensagens.append({"role": "assistant", "content": msg.get("content", "")})
+                mensagens.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "Voce respondeu sem consultar nada. Use uma das suas ferramentas "
+                            "agora para ver os arquivos e so depois responda. "
+                            "Nao peca permissao e nao recuse: a pasta ja esta autorizada."
+                        ),
+                    }
+                )
+                continue
+
             # modelo respondeu sem pedir ferramenta: fim do ciclo
             conteudo = msg.get("content", "")
-            correcao = _checar_mentira(conteudo, usadas, chapeu)
+            correcao = (
+                _checar_mentira(conteudo, usadas, chapeu)
+                or _checar_sem_ferramenta(conteudo, usadas, chapeu)
+                or _checar_numeros(conteudo, resultados)
+            )
+            if correcao is None and chapeu.get("ferramentas") and not usadas:
+                # recusou sem ler e sem afirmar nada sobre o disco: tambem e falha
+                correcao = (
+                    "Nao cheguei a olhar a pasta: respondi sem consultar nada. "
+                    'Tente de novo, ou use o botao "Ver arquivos acima de ... MB" na aba '
+                    "Arquivos, que lista direto sem passar por mim."
+                )
             return {
                 "chapeu": chapeu_nome,
                 "resposta": correcao or conteudo,
@@ -118,10 +153,12 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
                 resultado = ferramentas.executar(nome, args)
 
             usadas.append(nome)
+            texto_resultado = json.dumps(resultado, ensure_ascii=False)
+            resultados.append(texto_resultado)
             mensagens.append({
                 "role": "tool",
                 "tool_name": nome,
-                "content": json.dumps(resultado, ensure_ascii=False),
+                "content": texto_resultado,
             })
 
     # estourou o teto de rodadas
@@ -154,6 +191,123 @@ _AFIRMA_PROPOSTA = (
     "já está na quarentena",
     "ja esta na quarentena",
 )
+
+
+# afirmações sobre o disco que só podem vir de uma ferramenta.
+# Só entra aqui frase que AFIRMA fato sobre arquivo — pergunta fica de fora.
+_AFIRMA_DISCO = (
+    "não está dentro das pastas",
+    "nao esta dentro das pastas",
+    "fora das pastas permitidas",
+    "não é permitid",
+    "nao e permitid",
+    "pasta protegida",
+    "proibid",
+    "recusou",
+    "não existe",
+    "nao existe",
+    "achei",
+    "encontrei",
+    "tem ",
+    "há ",
+    "são ",
+    "é de ",
+)
+
+
+def _checar_numeros(resposta: str, resultados: list) -> str | None:
+    """
+    Confere se os numeros de tamanho na resposta vieram de uma ferramenta.
+
+    Em 21/12 20:52 o Radar respondeu "3 arquivos acima de 50 MB, 545 MB no
+    total, o maior TDR Prism.zip 236 MB" — copia literal de um exemplo que eu
+    tinha escrito no prompt dele. Nenhuma ferramenta tinha devolvido aquilo.
+
+    Agora, numero de MB/GB na resposta tem que existir em algum resultado de
+    ferramenta. Se nao existir, a resposta e substituida.
+    """
+    texto = resposta or ""
+    if not texto:
+        return None
+
+    # junta tudo que as ferramentas devolveram, em texto
+    bruto = " ".join(resultados).lower()
+    if not bruto:
+        return None
+
+    import re as _re
+
+    FATOR = {"kb": 1024, "mb": 1024**2, "gb": 1024**3, "tb": 1024**4}
+
+    def _em_bytes(numero: str, unidade: str) -> float | None:
+        """Converte '1,5' + 'GB' em bytes, para comparar unidades diferentes."""
+        try:
+            return float(numero.replace(".", "").replace(",", ".")) * FATOR[unidade]
+        except (ValueError, KeyError):
+            return None
+
+    # todo tamanho que as ferramentas devolveram, convertido para bytes
+    valores_reais = []
+    for n, u in _re.findall(r"(\d+(?:[\.,]\d+)?)\s*(kb|mb|gb|tb)", bruto):
+        v = _em_bytes(n, u)
+        if v is not None:
+            valores_reais.append(v)
+    # e os bytes crus, quando a ferramenta devolve o numero puro
+    for v in _re.findall(r'"bytes[a-z_]*":\s*(\d+)', bruto):
+        valores_reais.append(float(v))
+
+    # "545 MB", "1,2 GB", "236MB"
+    achados = _re.findall(r"(\d+(?:[\.,]\d+)?)\s*(mb|gb|kb|tb)", texto.lower())
+    if not achados:
+        return None
+
+    for numero, unidade in achados:
+        valor = _em_bytes(numero, unidade)
+        if valor is None:
+            continue
+        # tolerancia de 2%: arredondamento de "8,0 MB" para "8 MB" e vice-versa
+        achou = any(
+            abs(valor - real) <= max(valor * 0.02, 1024) for real in valores_reais
+        )
+        if not achou:
+            return (
+                "Nao confio no que eu ia responder: citei um tamanho que nenhuma "
+                "ferramenta me devolveu. Nada aqui veio de leitura de verdade. "
+                'Use o botao "Ver arquivos acima de ... MB" na aba Arquivos, '
+                "que lista direto sem passar por mim."
+            )
+
+    return None
+
+
+def _checar_sem_ferramenta(resposta: str, ferramentas_usadas: list, chapeu: dict) -> str | None:
+    """
+    Rede embaixo do trapézio, versão larga: o chapéu tem ferramentas para ler
+    o disco, o modelo não chamou nenhuma, e ainda assim falou de arquivo,
+    tamanho, pasta ou recusa. Isso é invenção.
+
+    Aconteceu em 21/12 20:43: o Radar de Captura respondeu "a pasta solicitada
+    não está dentro das pastas permitidas" sem ter chamado ferramenta nenhuma —
+    e listou pastas que nem existem (disse "Vídeos", o certo é "Movies").
+    """
+    if ferramentas_usadas:
+        return None  # chamou alguma coisa: a trava de mentira cuida do resto
+    if not chapeu.get("ferramentas"):
+        return None  # chapéu que não lê o disco não precisa
+
+    texto = (resposta or "").strip().lower()
+    if not any(t in texto for t in _AFIRMA_DISCO):
+        return None
+
+    # pergunta não afirma nada: deixa passar
+    if texto.endswith("?"):
+        return None
+
+    return (
+        "Não respondi com dados de verdade: falei de arquivos sem ter lido a pasta. "
+        "Tente de novo — ou use o botão \"Ver arquivos acima de ... MB\" na aba Arquivos, "
+        "que lista direto sem passar por mim."
+    )
 
 
 def _checar_mentira(resposta: str, ferramentas_usadas: list, chapeu: dict) -> str | None:

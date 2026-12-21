@@ -33,6 +33,7 @@ FERRAMENTAS_VALIDAS = {
     "consultar_quarentena",
     "propor_remocao",
     "candidatos",
+    "pastas_permitidas",
 }
 
 MODOS_VALIDOS = {"uma_rodada", "ciclo"}
@@ -332,6 +333,17 @@ ESQUEMAS = {
                     }
                 },
             },
+        },
+    },
+    "pastas_permitidas": {
+        "type": "function",
+        "function": {
+            "name": "pastas_permitidas",
+            "description": (
+                "Lista as pastas que existem nesta maquina e que o agente pode ler, "
+                "com o nome exato. Use antes de chutar um caminho."
+            ),
+            "parameters": {"type": "object", "properties": {}},
         },
     },
     "candidatos": {
