@@ -329,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
             self._responder(404, {"erro": "use / (a pagina), GET /saude ou POST /perguntar"})
 
     def do_POST(self):
-        if self.path not in ("/perguntar", "/aprovar", "/recusar", "/propor"):
+        if self.path not in ("/perguntar", "/aprovar", "/recusar", "/propor", "/restaurar"):
             self._responder(404, {"erro": "roteiro desconhecido"})
             return
         tamanho = int(self.headers.get("Content-Length", 0))
@@ -361,6 +361,25 @@ class Handler(BaseHTTPRequestHandler):
                 self._responder(500, {"erro": f"falha ao propor: {type(e).__name__}: {e}"})
                 return
             self._responder(400 if "erro" in resultado else 200, resultado)
+            return
+
+        # restaurar: devolve um item da quarentena ao lugar original.
+        # Nao sobrescreve: se o caminho ja tem arquivo, recusa com 'conflito'.
+        if self.path == "/restaurar":
+            ident = (corpo.get("id") or "").strip()
+            if not ident:
+                self._responder(400, {"erro": "campo 'id' vazio"})
+                return
+            try:
+                import quarentena as q
+                resultado = q.restaurar(ident)
+            except Exception as e:
+                self._responder(500, {"erro": f"falha ao restaurar: {type(e).__name__}: {e}"})
+                return
+            codigo = 200
+            if "erro" in resultado:
+                codigo = 409 if resultado.get("conflito") else 400
+            self._responder(codigo, resultado)
             return
 
         # aprovar e recusar: o unico caminho que toca no disco do usuario

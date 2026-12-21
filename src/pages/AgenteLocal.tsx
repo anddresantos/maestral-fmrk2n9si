@@ -51,6 +51,18 @@ type Candidato = {
   tipo: string
 }
 
+type ItemQuarentena = {
+  id: string
+  nome: string
+  origem: string
+  tamanho_legivel: string
+  motivo: string
+  movido_em: string
+  dias_restantes: number
+  expirado: boolean
+  status: string
+}
+
 type Proposta = {
   id: string
   nome: string
@@ -78,6 +90,8 @@ export default function AgenteLocal() {
   const [candidatos, setCandidatos] = useState<Candidato[]>([])
   const [varrendo, setVarrendo] = useState(false)
   const [limiteMb, setLimiteMb] = useState(100)
+  const [quarentena, setQuarentena] = useState<ItemQuarentena[]>([])
+  const [mostrarQuarentena, setMostrarQuarentena] = useState(false)
   const fimRef = useRef<HTMLDivElement>(null)
   const areaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -177,9 +191,64 @@ export default function AgenteLocal() {
 
   useEffect(() => {
     buscarPropostas()
-    const timer = setInterval(buscarPropostas, 20000)
+    buscarQuarentena()
+    const timer = setInterval(() => {
+      buscarPropostas()
+      buscarQuarentena()
+    }, 20000)
     return () => clearInterval(timer)
   }, [])
+
+  const buscarQuarentena = async () => {
+    try {
+      const r = await fetch(`${AGENTE}/quarentena`, { signal: AbortSignal.timeout(6000) })
+      if (!r.ok) return
+      const d = await r.json()
+      setQuarentena(d.itens || [])
+    } catch {
+      /* agente fora do ar */
+    }
+  }
+
+  const restaurar = async (item: ItemQuarentena) => {
+    const ok = window.confirm(
+      `Devolver "${item.nome}" para:\n\n${item.origem}\n\nSe já existe um arquivo nesse caminho, não sobrescrevo.`
+    )
+    if (!ok) return
+
+    setDecidindo(item.id)
+    try {
+      const r = await fetch(`${AGENTE}/restaurar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: item.id }),
+      })
+      const d = await r.json()
+      if (d.erro) {
+        setMensagens((m) => [
+          ...m,
+          { id: crypto.randomUUID(), de: 'sistema', texto: d.erro as string },
+        ])
+      } else {
+        setMensagens((m) => [
+          ...m,
+          {
+            id: crypto.randomUUID(),
+            de: 'sistema',
+            texto: `${item.nome} voltou para ${d.de_volta_em}.`,
+          },
+        ])
+      }
+    } catch {
+      setMensagens((m) => [
+        ...m,
+        { id: crypto.randomUUID(), de: 'sistema', texto: 'Não consegui falar com o agente.' },
+      ])
+    } finally {
+      setDecidindo(null)
+      buscarQuarentena()
+    }
+  }
 
   const varrer = async () => {
     setVarrendo(true)
@@ -400,6 +469,64 @@ export default function AgenteLocal() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {quarentena.length > 0 && (
+        <div className="shrink-0 mt-3">
+          <button
+            onClick={() => setMostrarQuarentena((v) => !v)}
+            className="text-[11px] text-slate-600 hover:text-slate-900 underline underline-offset-2"
+          >
+            {mostrarQuarentena ? 'Esconder' : 'Ver'} a quarentena ({quarentena.length})
+          </button>
+
+          {mostrarQuarentena && (
+            <div className="mt-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5">
+              <div className="text-[11px] text-slate-600 mb-2">
+                Nada aqui foi apagado. Devolvo ao lugar de origem — e não sobrescrevo nada.
+              </div>
+              <div className="space-y-2">
+                {quarentena.map((q) => (
+                  <div
+                    key={q.id}
+                    className="flex flex-wrap items-center gap-2 bg-white rounded-lg border border-slate-200 px-2.5 py-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-mono text-slate-500">{q.id}</span>
+                        <span className="text-xs font-semibold text-slate-900 break-all">
+                          {q.nome}
+                        </span>
+                        <span className="text-[10px] text-slate-500">{q.tamanho_legivel}</span>
+                        {q.expirado ? (
+                          <span className="text-[10px] text-red-700 bg-red-50 border border-red-200 rounded px-1.5">
+                            prazo vencido
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-500">
+                            {q.dias_restantes} dias
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate" title={q.origem}>
+                        volta para: {q.origem}
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[11px] border-slate-300"
+                      disabled={decidindo === q.id}
+                      onClick={() => restaurar(q)}
+                    >
+                      {decidindo === q.id ? '...' : 'Restaurar'}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
