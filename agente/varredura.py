@@ -108,7 +108,7 @@ def varrer(ferramentas=None) -> dict:
             dirs[:] = [
                 d
                 for d in dirs
-                if not _proibida(os.path.join(base, d))
+                if not _proibida(os.path.join(base, d), ferramentas)
                 and not os.path.islink(os.path.join(base, d))
             ]
 
