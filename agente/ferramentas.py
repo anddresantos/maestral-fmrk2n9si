@@ -28,6 +28,23 @@ PASTAS_PERMITIDAS = [
 ]
 
 # Recusadas SEMPRE, mesmo que estejam dentro de uma pasta permitida.
+# Pastas de build e de codigo: nao sao arquivo do usuario. A varredura
+# tambem ignora estas (varredura.PASTAS_IGNORADAS) — mesma ideia nos dois
+# lugares, senao a tela mostra coisa que a varredura nao mostra.
+PASTAS_IGNORADAS_BUILD = {
+    "target",
+    "node_modules",
+    ".git",
+    "dist",
+    "build",
+    ".next",
+    "vendor",
+    "Pods",
+    "__pycache__",
+    ".venv",
+    "venv",
+}
+
 PASTAS_PROIBIDAS = [
     os.path.expanduser("~/Library"),
     os.path.expanduser("~/.ssh"),
@@ -107,7 +124,20 @@ def _normalizar(caminho: str) -> str:
     if texto.startswith("~"):
         alvo = os.path.expanduser(texto)
     elif texto.startswith("/"):
-        alvo = texto
+        # "/Downloads" NAO e a raiz do disco: o modelo escreve assim querendo
+        # dizer a pasta de mesmo nome na home. Em 21/12 23:04 o Radar recebeu
+        # "/Downloads", recusou como inexistente, e o usuario ficou sem retrato.
+        # Se o caminho absoluto nao existe e o primeiro trecho e uma pasta
+        # permitida da home, resolve contra a home.
+        candidato_home = os.path.join(
+            os.path.expanduser("~"), texto.lstrip("/")
+        )
+        if os.path.exists(texto):
+            alvo = texto
+        elif os.path.exists(candidato_home):
+            alvo = candidato_home
+        else:
+            alvo = texto
     else:
         # relativo: procura na home, nao no cwd do processo
         alvo = os.path.join(os.path.expanduser("~"), texto)
@@ -194,21 +224,28 @@ def _tipo(nome: str) -> str:
 # ---------------------------------------------------------------------------
 
 def listar_pasta(caminho: str, profundidade: int = 1) -> dict:
-    """Lista o conteúdo de uma pasta."""
+    """
+    Lista o conteúdo de uma pasta.
+
+    Duas contas diferentes, de proposito: `quantidade` e `bytes_total` sao a
+    pasta INTEIRA, em qualquer nivel; `itens` traz so os primeiros 500, que e
+    o que cabe numa resposta. Antes a contagem parava junto com a lista: em
+    21/12 23:10 o Radar disse "0 arquivos" para uma pasta com 4.014.
+    """
     alvo = validar(caminho)
     if not os.path.isdir(alvo):
         return {"erro": f"'{alvo}' não é uma pasta."}
 
     profundidade = max(1, min(int(profundidade or 1), 3))
-    itens = []
+    itens: list[dict] = []
     total_bytes = 0
-
+    total_arquivos = 0
     base_nivel = alvo.count(os.sep)
+
     for raiz, dirs, arquivos in os.walk(alvo):
-        nivel = raiz.count(os.sep) - base_nivel
-        if nivel >= profundidade:
-            dirs[:] = []
-        # ignora pastas ocultas e pacotes do macOS
+        # Percorre a arvore inteira. O parametro `profundidade` ficou so por
+        # compatibilidade: limitar por nivel deixava a lista VAZIA quando a
+        # pasta so tem subpastas na raiz, que e o caso de Downloads no Mac.
         dirs[:] = _poda(raiz, dirs)
 
         for nome in sorted(arquivos):
@@ -220,23 +257,22 @@ def listar_pasta(caminho: str, profundidade: int = 1) -> dict:
             except OSError:
                 continue
             total_bytes += st.st_size
+            total_arquivos += 1
+            if len(itens) >= 500:
+                continue          # segue contando, para de acumular
             itens.append({
                 "nome": os.path.relpath(completo, alvo).replace(os.sep, "/"),
                 "bytes": st.st_size,
                 "tipo": _tipo(nome),
                 "modificado": time.strftime("%Y-%m-%d", time.localtime(st.st_mtime)),
             })
-            if len(itens) >= 500:
-                break
-        if len(itens) >= 500:
-            break
 
     return {
         "caminho": alvo,
-        "quantidade": len(itens),
+        "quantidade": total_arquivos,
         "bytes_total": total_bytes,
         "bytes_total_legivel": _legivel(total_bytes),
-        "truncado": len(itens) >= 500,
+        "truncado": total_arquivos > len(itens),
         "itens": [
             {**i, "tamanho_legivel": _legivel(i["bytes"])} for i in itens
         ],
@@ -249,20 +285,24 @@ def tamanho_das_pastas(caminho: str, profundidade: int = 1) -> dict:
     if not os.path.isdir(alvo):
         return {"erro": f"'{alvo}' não é uma pasta."}
 
-    profundidade = max(0, min(int(profundidade or 0), 2))
+    # Sempre a arvore INTEIRA. Antes isto limitava a profundidade a 2 niveis:
+    # em 21/12 23:10 a ferramenta respondeu "178 arquivos, 2,9 MB" para uma
+    # pasta com 4.014 arquivos e 1,2 GB — os demais niveis simplesmente nao
+    # eram percorridos, e o modelo repetia o numero errado com confianca.
+    # Listar por subpasta e so o rotulo; o tamanho tem que ser real.
     resultado = []
 
     for entrada in sorted(os.listdir(alvo)):
         sub = os.path.join(alvo, entrada)
-        if not os.path.isdir(sub) or entrada.startswith("."):
+        if not os.path.isdir(sub) or entrada.startswith(".") or entrada.endswith(".app"):
             continue
         total = 0
         qtd = 0
-        base_nivel = sub.count(os.sep)
         for raiz, dirs, arquivos in os.walk(sub):
-            if raiz.count(os.sep) - base_nivel >= profundidade:
-                dirs[:] = []
+            dirs[:] = _poda(raiz, dirs)
             for nome in arquivos:
+                if nome.startswith("."):
+                    continue
                 total += _tamanho(os.path.join(raiz, nome))
                 qtd += 1
         resultado.append({
@@ -280,11 +320,51 @@ def tamanho_das_pastas(caminho: str, profundidade: int = 1) -> dict:
         if os.path.isfile(completo) and not entrada.startswith("."):
             soltos += _tamanho(completo)
 
+    # total da pasta: sem este campo o modelo lia a lista de subpastas
+    # vazia e respondia "0 bytes" para uma pasta cheia de arquivos soltos.
+    total_geral = soltos + sum(x["bytes"] for x in resultado)
+    total_arquivos = sum(x["arquivos"] for x in resultado) + sum(
+        1
+        for e in os.listdir(alvo)
+        if os.path.isfile(os.path.join(alvo, e)) and not e.startswith(".")
+    )
+
+    # Transparencia: o Finder conta outra coisa e o usuario acha que erramos.
+    # Em 21/12 23:18 o Finder mostrava 49 itens e 1,17 GB; aqui deu 4005 e
+    # 833 MB. As duas certas: o Finder conta itens da raiz e o tamanho OCUPADO
+    # (bloco de 4 KB por arquivo), e esta conta pula oculto e dentro de .app.
+    fora = _contar_fora(alvo)
+
     return {
         "caminho": alvo,
+        "total_bytes": total_geral,
+        "total_legivel": _legivel(total_geral),
+        "total_arquivos": total_arquivos,
+        "fora_da_conta": fora,
         "pastas": resultado,
         "arquivos_soltos_bytes": soltos,
         "arquivos_soltos_legivel": _legivel(soltos),
+    }
+
+
+def _contar_fora(alvo: str) -> dict:
+    """Quantos arquivos existem que a conta NAO inclui, e por que."""
+    ocultos = 0
+    dentro_de_app = 0
+    for raiz, dirs, arquivos in os.walk(alvo):
+        for d in list(dirs):
+            if d.endswith(".app"):
+                pacote = os.path.join(raiz, d)
+                for _r, _d, arqs in os.walk(pacote):
+                    dentro_de_app += len(arqs)
+                dirs.remove(d)
+        for nome in arquivos:
+            if nome.startswith("."):
+                ocultos += 1
+    return {
+        "ocultos": ocultos,
+        "dentro_de_arquivo_app": dentro_de_app,
+        "total": ocultos + dentro_de_app,
     }
 
 
@@ -507,7 +587,12 @@ def candidatos(pasta: str = "", tamanho_min_mb: int = 100, limite: int = 15) -> 
                 if real == pr or real.startswith(pr + os.sep):
                     bloqueada = True
                     break
-            if not bloqueada and not os.path.islink(filho):
+            if (
+                not bloqueada
+                and d not in PASTAS_IGNORADAS_BUILD
+                and not d.endswith(".app")
+                and not os.path.islink(filho)
+            ):
                 mantidas.append(d)
         dirs[:] = mantidas
         for nome in arquivos:

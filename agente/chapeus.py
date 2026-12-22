@@ -284,7 +284,12 @@ ESQUEMAS = {
         "type": "function",
         "function": {
             "name": "tamanho_das_pastas",
-            "description": "Quanto cada subpasta de um diretório ocupa em disco.",
+            "description": (
+                "Quanto uma pasta ocupa no total (campo total_legivel, com total_arquivos) "
+                "e o detalhe por subpasta (campo pastas, que pode vir vazio quando os "
+                "arquivos estão soltos na raiz). Para responder o tamanho da pasta, "
+                "use SEMPRE total_legivel — nunca conclua pelo tamanho das subpastas."
+            ),
             "parameters": {
                 "type": "object",
                 "required": ["caminho"],

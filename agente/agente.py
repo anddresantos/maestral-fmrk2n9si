@@ -18,6 +18,7 @@ Uso:
 
 import argparse
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -59,15 +60,172 @@ def chamar_ollama(modelo: str, mensagens: list, nomes_ferramentas: list) -> dict
         return {"erro": "o Ollama respondeu em formato inesperado"}
 
 
+_PASTAS_CONHECIDAS = {
+    "downloads": "~/Downloads",
+    "download": "~/Downloads",
+    "desktop": "~/Desktop",
+    "area de trabalho": "~/Desktop",
+    "área de trabalho": "~/Desktop",
+    "documents": "~/Documents",
+    "documentos": "~/Documents",
+    "pictures": "~/Pictures",
+    "imagens": "~/Pictures",
+    "fotos": "~/Pictures",
+    "movies": "~/Movies",
+    "videos": "~/Movies",
+    "vídeos": "~/Movies",
+    "music": "~/Music",
+    "musicas": "~/Music",
+    "músicas": "~/Music",
+}
+
+
+def _pastas_no_pedido(pedido: str) -> list[str]:
+    """As pastas permitidas que o pedido menciona, com caminho real."""
+    t = (pedido or "").lower()
+    achadas = []
+    for palavra, caminho in _PASTAS_CONHECIDAS.items():
+        if palavra in t:
+            real = os.path.expanduser(caminho)
+            if os.path.isdir(real) and caminho not in achadas:
+                achadas.append(caminho)
+    return achadas
+
+
+def _dados_do_pedido(pedido: str) -> dict:
+    """
+    Le do disco o que o pedido evidentemente quer, antes do modelo abrir a boca.
+
+    So faz o que e seguro e barato: tamanho total e contagem de uma pasta
+    citada. Nada de decidir, apagar ou propor. Se o pedido nao cita pasta
+    conhecida, devolve vazio e o modelo segue com as ferramentas dele.
+    """
+    vazio = {"resultados": [], "usadas": []}
+
+    try:
+        import ferramentas as _f
+    except Exception:
+        return vazio
+
+    pastas = _pastas_no_pedido(pedido)
+    if not pastas:
+        return vazio
+
+    # duas pastas no mesmo pedido viram duas leituras: e o que o usuario pediu
+    resultados, usadas = [], []
+    for caminho in pastas[:3]:
+        try:
+            r = _f.executar("tamanho_das_pastas", {"caminho": caminho})
+        except Exception as e:
+            resultados.append(f"{caminho}: falha ao ler ({type(e).__name__})")
+            continue
+        if "erro" in r:
+            resultados.append(f"{caminho}: {r['erro']}")
+            continue
+        resultados.append(json.dumps(r, ensure_ascii=False))
+        usadas.append("tamanho_das_pastas")
+
+    return {"resultados": resultados, "usadas": usadas}
+
+
+_PERGUNTA_DE_CONTAGEM = (
+    r"quant[oa]s?\s+(arquivos?|pastas?|itens?)",
+    r"quant[oa]s?\s+.*\s+(tem|existe|ha|há)",
+    r"o que tem (de grande )?em\b",
+    r"quanto (ocupa|pesa|tem)\b",
+    r"tamanho d[ao]\b",
+    r"ta?m(anho)?\s+total",
+)
+
+
+def _eh_pergunta_de_contagem(pedido: str) -> bool:
+    """A pergunta e so numero de arquivo ou tamanho de pasta? Nao precisa de modelo."""
+    import re as _re
+
+    t = (pedido or "").strip().lower()
+    if len(t) > 90:            # pergunta longa costuma ter contexto que importa
+        return False
+    return any(_re.search(p, t) for p in _PERGUNTA_DE_CONTAGEM)
+
+
+def _resposta_de_contagem(pedido: str) -> dict | None:
+    """
+    Responde contagem e tamanho SEM passar pelo modelo.
+
+    Por que existe: em 21/12, cinco respostas erradas seguidas para "quantos
+    arquivos tem em Downloads". O dado estava certo na mao do modelo e ele
+    omitia ou trocava o numero. Quando a pergunta e so numero, o 8B nao tem
+    o que acrescentar — e tem muito a estragar.
+    """
+    pastas = _pastas_no_pedido(pedido)
+    if not pastas:
+        return None
+
+    linhas = []
+    for caminho in pastas[:3]:
+        try:
+            r = ferramentas.executar("tamanho_das_pastas", {"caminho": caminho})
+        except Exception as e:
+            linhas.append(f"{caminho}: falha ao ler ({type(e).__name__})")
+            continue
+        if "erro" in r:
+            linhas.append(f"{caminho}: {r['erro']}")
+            continue
+
+        nome = os.path.basename(r["caminho"])
+        qtd = r["total_arquivos"]
+        tamanho = r["total_legivel"]
+        linha = f"{nome}: {qtd} arquivo{'s' if qtd != 1 else ''}, {tamanho}"
+
+        # Diz o que ficou de fora. Sem isto o numero parece errado quando o
+        # usuario compara com o Finder, que conta outra coisa.
+        fora = r.get("fora_da_conta") or {}
+        if fora.get("total"):
+            partes = []
+            if fora.get("ocultos"):
+                partes.append(f"{fora['ocultos']} oculto" + ("s" if fora["ocultos"] != 1 else ""))
+            if fora.get("dentro_de_arquivo_app"):
+                partes.append(
+                    f"{fora['dentro_de_arquivo_app']} dentro de aplicativo"
+                )
+            linha += f" (fora da conta: {', '.join(partes)})"
+
+        linhas.append(linha)
+
+    if not linhas:
+        return None
+
+    return {
+        "chapeu": "contagem direta",
+        "resposta": "\n".join(linhas),
+        "ferramentas_usadas": ["tamanho_das_pastas"],
+        "rodadas": 0,
+        "direto": True,
+    }
+
+
 def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
     """
     Roda o ciclo do agente para um pedido.
     Devolve {"chapeu":..., "resposta":..., "ferramentas_usadas":[...], "rodadas":n}
     """
+    # pergunta que e so numero nao passa pelo modelo
+    if _eh_pergunta_de_contagem(pedido):
+        direto = _resposta_de_contagem(pedido)
+        if direto:
+            return direto
+
     chapeu_nome = chapeu_nome or escolher_chapeu(pedido)
     chapeu = CHAPEUS.get(chapeu_nome)
     if not chapeu:
         return {"erro": f"chapéu desconhecido: {chapeu_nome}"}
+
+    # Contexto deterministico: quando o pedido fala de uma pasta conhecida, o
+    # Python le o disco ANTES do modelo entrar. Sem isso o 8B responde de
+    # memoria ("0 arquivos", "/Downloads nao existe") e as travas tem que
+    # corrigir depois, o que ja custou tres respostas erradas em 21/12.
+    # Aqui o dado real entra na conversa como fato, nao como escolha do modelo.
+    pre = _dados_do_pedido(pedido)
 
     mensagens = [
         {"role": "system", "content": chapeu["instrucao"]},
@@ -76,6 +234,22 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
 
     usadas = []
     resultados = []  # o que as ferramentas devolveram, para conferir numeros
+
+    if pre["resultados"]:
+        resultados.extend(pre["resultados"])
+        usadas.extend(pre["usadas"])
+        mensagens.append(
+            {
+                "role": "system",
+                "content": (
+                    "DADOS JA LIDOS DO DISCO (verdicao, nao invente outros):\n"
+                    + "\n".join(pre["resultados"])
+                    + "\n\nResponda usando estes numeros. Se precisar de outra "
+                    "pasta, chame a ferramenta. Nao diga que um caminho nao "
+                    "existe se ele esta na lista acima."
+                ),
+            }
+        )
     for rodada in range(1, MAX_RODADAS + 1):
         resposta = chamar_ollama(modelo, mensagens, chapeu["ferramentas"])
 
@@ -93,7 +267,7 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
             if (
                 chapeu.get("ferramentas")
                 and not usadas
-                and rodada == 1
+                and rodada <= 2
                 and msg.get("content")
             ):
                 mensagens.append({"role": "assistant", "content": msg.get("content", "")})
@@ -115,6 +289,7 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
                 _checar_mentira(conteudo, usadas, chapeu)
                 or _checar_sem_ferramenta(conteudo, usadas, chapeu)
                 or _checar_numeros(conteudo, resultados)
+                or _checar_contagem(conteudo, resultados)
             )
             if correcao is None and chapeu.get("ferramentas") and not usadas:
                 # recusou sem ler e sem afirmar nada sobre o disco: tambem e falha
@@ -278,6 +453,66 @@ def _checar_numeros(resposta: str, resultados: list) -> str | None:
             )
 
     return None
+
+
+def _checar_contagem(resposta: str, resultados: list) -> str | None:
+    """
+    Confere se a CONTAGEM de arquivos/pastas veio de uma ferramenta.
+
+    Em 21/12 23:00 o Radar respondeu "Downloads tem 0 pastas legíveis e 10
+    arquivos" e logo abaixo "Downloads: 0 arquivos, Desktop: 0 arquivos...".
+    A trava de MB/GB nao pegou porque nao havia tamanho nenhum na frase: a
+    invencao era de CONTAGEM. As pastas tinham arquivos.
+
+    Regra: todo "N arquivos" ou "N pastas" na resposta tem que aparecer como
+    numero numa das ferramentas chamadas nesta conversa.
+    """
+    texto = resposta or ""
+    if not texto:
+        return None
+
+    bruto = " ".join(resultados).lower()
+    if not bruto:
+        return None
+
+    import re as _re
+
+    # Contagens que as ferramentas devolveram, por TIPO. Comparar so o numero
+    # solto nao serve: "0" aparece como tamanho de pasta vazia e deixaria
+    # passar um "0 arquivos" inventado. Aqui o par (numero, tipo) e conferido.
+    contagens_reais = set(
+        _re.findall(
+            r'"(?:quantidade|total_arquivos|arquivos|arquivos_soltos_bytes|'
+            r'total_bytes)":\s*(\d+)',
+            bruto,
+        )
+    )
+    # tambem os "N arquivos" que aparecem em texto dentro dos resultados
+    for n, tipo in _re.findall(
+        r"(\d+)\s*(?:arquivos?|pastas?|itens?|subpastas?)\b", bruto
+    ):
+        contagens_reais.add(n)
+
+    # "10 arquivos", "0 pastas", "3 pastas legiveis"
+    achados = _re.findall(
+        r"(\d+)\s*(?:arquivos?|pastas?|itens?|subpastas?)\b", texto.lower()
+    )
+    if not achados:
+        return None
+
+    if not contagens_reais:
+        return None  # nenhuma ferramenta devolveu contagem: nao da para conferir
+
+    inventados = [n for n in achados if n not in contagens_reais]
+    if not inventados:
+        return None
+
+    return (
+        "Nao confio no que eu ia responder: dei uma contagem que nenhuma ferramenta "
+        "me devolveu. Nada aqui veio de leitura de verdade. "
+        'Use o botao "Ver arquivos acima de ... MB" na aba Arquivos, '
+        "que lista direto sem passar por mim."
+    )
 
 
 def _checar_sem_ferramenta(resposta: str, ferramentas_usadas: list, chapeu: dict) -> str | None:
@@ -575,10 +810,12 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         # varrer: examina as pastas e grava o retrato. NAO move nem apaga nada.
+        # limite_mb vem da tela (10, 50, 100 ou 300). Sem ele, 300.
         if self.path == "/varrer":
             try:
                 import varredura
-                resultado = varredura.varrer(ferramentas)
+                limite = corpo.get("limite_mb")
+                resultado = varredura.varrer(ferramentas, limite_mb=limite)
             except Exception as e:
                 self._responder(500, {"erro": f"falha na varredura: {type(e).__name__}: {e}"})
                 return

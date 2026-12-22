@@ -190,6 +190,11 @@ export default function AgenteLocal() {
   const [corrigindo, setCorrigindo] = useState(false)
   const [varredura, setVarredura] = useState<Varredura | null>(null)
   const [varrendoAgora, setVarrendoAgora] = useState(false)
+  // limite de "arquivo grande": 300 MB nao acha nada numa maquina comum
+  const [limiteVarredura, setLimiteVarredura] = useState<number>(() => {
+    const salvo = localStorage.getItem('maestral.varredura.limite')
+    return salvo ? Number(salvo) || 300 : 300
+  })
   const [correcao, setCorrecao] = useState<ResultadoCorrecao | null>(null)
   const [previa, setPrevia] = useState<Previa | null>(null)
   const [backups, setBackups] = useState<Backup[]>([])
@@ -290,6 +295,53 @@ export default function AgenteLocal() {
       ])
     } finally {
       setPensando(false)
+    }
+  }
+
+  // Duplicata: manda UMA copia extra para a quarentena. A primeira fica,
+  // porque a regra do sistema e nunca perder o arquivo — quarentena guarda,
+  // nao apaga.
+  const proporDuplicata = async (
+    caminho: string,
+    g: { quantidade: number; tamanho_legivel: string; desperdicio_legivel: string }
+  ) => {
+    setDecidindo(caminho)
+    try {
+      const r = await fetch(`${AGENTE}/propor`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          caminho,
+          motivo: `cópia repetida (${g.quantidade}x, ${g.tamanho_legivel}) — a original fica`,
+          risco: 'baixo',
+        }),
+      })
+      const d = await r.json()
+      if (d.erro) {
+        setMensagens((m) => [
+          ...m,
+          { id: crypto.randomUUID(), de: 'sistema', texto: d.erro as string },
+        ])
+      } else {
+        setMensagens((m) => [
+          ...m,
+          {
+            id: crypto.randomUUID(),
+            de: 'sistema',
+            texto:
+              'Criei uma proposta para essa cópia. Ela aparece na lista de propostas ' +
+              'acima — aprovar manda para a quarentena, e dá para restaurar depois.',
+          },
+        ])
+        buscarPropostas()
+      }
+    } catch {
+      setMensagens((m) => [
+        ...m,
+        { id: crypto.randomUUID(), de: 'sistema', texto: 'Não consegui falar com o agente.' },
+      ])
+    } finally {
+      setDecidindo(null)
     }
   }
 
@@ -414,7 +466,7 @@ export default function AgenteLocal() {
       const r = await fetch(`${AGENTE}/varrer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ limite_mb: limiteVarredura }),
       })
       const d = await r.json()
       if (d.erro) {
@@ -818,20 +870,41 @@ export default function AgenteLocal() {
                 </span>
               )}
             </div>
-            <button
-              onClick={varrerAgora}
-              disabled={varrendoAgora}
-              className="text-[11px] text-sky-700 hover:text-sky-900 underline underline-offset-2 disabled:opacity-50"
-            >
-              {varrendoAgora ? 'varrendo...' : 'varrer agora'}
-            </button>
+            <div className="flex items-center gap-2">
+              <label className="text-[10px] text-sky-700" htmlFor="limite-varredura">
+                grande acima de
+              </label>
+              <select
+                id="limite-varredura"
+                value={limiteVarredura}
+                onChange={(e) => {
+                  const v = Number(e.target.value)
+                  setLimiteVarredura(v)
+                  localStorage.setItem('maestral.varredura.limite', String(v))
+                }}
+                className="text-[10px] bg-white border border-sky-300 rounded px-1 py-0.5 text-sky-900"
+              >
+                {[10, 50, 100, 300].map((v) => (
+                  <option key={v} value={v}>
+                    {v} MB
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={varrerAgora}
+                disabled={varrendoAgora}
+                className="text-[11px] text-sky-700 hover:text-sky-900 underline underline-offset-2 disabled:opacity-50"
+              >
+                {varrendoAgora ? 'varrendo...' : 'varrer agora'}
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             {/* arquivos grandes */}
             <div className="bg-white rounded-lg border border-sky-200 px-2.5 py-2">
               <div className="text-[10px] text-slate-500">
-                acima de {varredura.grandes?.limite_mb ?? 300} MB
+                acima de {varredura.grandes?.limite_mb ?? limiteVarredura} MB
               </div>
               {(varredura.grandes?.quantidade ?? 0) === 0 ? (
                 <div className="text-[11px] text-slate-500 mt-0.5">nenhum</div>
@@ -871,13 +944,38 @@ export default function AgenteLocal() {
                   </div>
                   {varredura.duplicatas?.itens?.slice(0, 3).map((g) => {
                     const nome = (g.arquivos?.[0] || '').split('/').pop()
+                    // manda para a quarentena as copias EXTRAS, preservando a
+                    // primeira: apagar todas perderia o arquivo de vez.
+                    const extras = (g.arquivos || []).slice(1)
                     return (
-                      <div
-                        key={g.sha256}
-                        className="text-[10px] text-slate-600 truncate"
-                        title={g.arquivos?.join('\n')}
-                      >
-                        {nome} · {g.quantidade}×
+                      <div key={g.sha256} className="mt-1">
+                        <div
+                          className="text-[10px] text-slate-600 truncate"
+                          title={g.arquivos?.join('\n')}
+                        >
+                          {nome} · {g.quantidade}×
+                        </div>
+                        {extras.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-0.5">
+                            {extras.slice(0, 2).map((caminho) => (
+                              <button
+                                key={caminho}
+                                disabled={decidindo === caminho}
+                                onClick={() => proporDuplicata(caminho, g)}
+                                className="text-[10px] text-sky-700 hover:text-sky-900 underline underline-offset-2 disabled:opacity-50"
+                                title={`Mandar para a quarentena:\n${caminho}`}
+                              >
+                                {decidindo === caminho
+                                  ? 'mandando...'
+                                  : `quarentena: ${caminho
+                                      .replace(/^\/Users\/[^/]+\//, '~/')
+                                      .split('/')
+                                      .slice(1, -1)
+                                      .join('/') || 'raiz'}`}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )
                   })}

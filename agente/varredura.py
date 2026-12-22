@@ -35,6 +35,25 @@ ARQUIVO = os.path.join(PASTA_ESTADO, "ultimo.json")
 
 LIMITE_SEGUNDOS = 60          # teto: para sozinha
 TAMANHO_GRANDE_MB = 300       # o que conta como arquivo grande
+
+# Pastas de build e de codigo: nao sao arquivo do usuario e poluem a conta.
+# Em 21/12 23h30 a varredura acusou o proprio maestral como "6 duplicatas,
+# 29,8 MB": era o MESMO binario em tres pontos da arvore Rust (target/,
+# bundle/, build/), ligados por hardlink — nao ocupavam 3x. Oferecer apagar
+# aquilo com um botao seria oferecer quebrar o app.
+PASTAS_IGNORADAS = {
+    "target",
+    "node_modules",
+    ".git",
+    "dist",
+    "build",
+    ".next",
+    "vendor",
+    "Pods",
+    "__pycache__",
+    ".venv",
+    "venv",
+}
 DIAS_PARADO = 180             # o que conta como esquecido
 TAMANHO_MIN_HASH_MB = 1       # abaixo disso nem perde tempo com hash
 MAX_HASH = 200                # no máximo 200 arquivos com hash por varredura
@@ -78,14 +97,25 @@ def _hash(caminho: str) -> str | None:
     return h.hexdigest()
 
 
-def varrer(ferramentas=None) -> dict:
+def varrer(ferramentas=None, limite_mb: int | None = None) -> dict:
     """
     Faz a varredura e devolve o retrato. Não altera nenhum arquivo do usuário.
+
+    limite_mb define o que conta como arquivo grande. Sem ele usa o padrao
+    (300 MB), que nao acha nada numa maquina comum — o usuario tem o direito
+    de escolher 10, 50 ou 100 e ver o que existe de fato.
     """
     if ferramentas is None:
         import ferramentas as _f
 
         ferramentas = _f
+
+    if limite_mb is None:
+        limite_mb = TAMANHO_GRANDE_MB
+    try:
+        limite_mb = max(1, int(limite_mb))
+    except (TypeError, ValueError):
+        limite_mb = TAMANHO_GRANDE_MB
 
     inicio = time.time()
     pastas = _pastas(ferramentas)
@@ -109,6 +139,8 @@ def varrer(ferramentas=None) -> dict:
                 d
                 for d in dirs
                 if not _proibida(os.path.join(base, d), ferramentas)
+                and d not in PASTAS_IGNORADAS
+                and not d.endswith(".app")
                 and not os.path.islink(os.path.join(base, d))
             ]
 
@@ -129,7 +161,7 @@ def varrer(ferramentas=None) -> dict:
                 tamanho = st.st_size
                 dias = int((time.time() - st.st_mtime) / 86400)
 
-                if tamanho >= TAMANHO_GRANDE_MB * 1024 * 1024:
+                if tamanho >= limite_mb * 1024 * 1024:
                     grandes.append(
                         {
                             "caminho": caminho,
@@ -193,7 +225,7 @@ def varrer(ferramentas=None) -> dict:
         "pastas": pastas,
         "arquivos_vistos": contados,
         "grandes": {
-            "limite_mb": TAMANHO_GRANDE_MB,
+            "limite_mb": limite_mb,
             "quantidade": len(grandes),
             "total_legivel": _legivel(total_grande),
             "itens": grandes[:15],
