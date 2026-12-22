@@ -47,9 +47,7 @@ export default function Suggestions() {
     requestAgentSuggestions,
   } = useBrain()
 
-  const [filterType, setFilterType] = useState<'todos' | 'pendente' | 'aceita' | 'recusada'>(
-    'todos',
-  )
+  const [filterType, setFilterType] = useState<'pendente' | 'aceita' | 'recusada'>('pendente')
   const [editingSuggestion, setEditingSuggestion] = useState<AgentSuggestion | null>(null)
 
   // Campos para ajuste da sugestão
@@ -88,10 +86,7 @@ export default function Suggestions() {
     setEditingSuggestion(null)
   }
 
-  const filteredSuggestions = suggestions.filter((s) => {
-    if (filterType === 'todos') return true
-    return s.status === filterType
-  })
+  const filteredSuggestions = suggestions.filter((s) => s.status === filterType)
 
   const pendingCount = suggestions.filter((s) => s.status === 'pendente').length
   const acceptedCount = suggestions.filter((s) => s.status === 'aceita').length
@@ -107,7 +102,7 @@ export default function Suggestions() {
             <Badge className="bg-indigo-600 text-white text-xs">{pendingCount} pendentes</Badge>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Ideias de ligação e delegação. Aceite para aplicar ao mapa.
+            Ideias de ligação e delegação. Ao aceitar ou recusar, a sugestão sai desta lista.
           </p>
         </div>
 
@@ -136,21 +131,13 @@ export default function Suggestions() {
         <div className="flex items-center gap-2">
           <Button
             size="sm"
-            variant={filterType === 'todos' ? 'default' : 'ghost'}
-            onClick={() => setFilterType('todos')}
-            className="h-8 text-xs rounded-full"
-          >
-            Todas ({suggestions.length})
-          </Button>
-          <Button
-            size="sm"
             variant={filterType === 'pendente' ? 'default' : 'ghost'}
             onClick={() => setFilterType('pendente')}
             className={`h-8 text-xs rounded-full ${
               filterType === 'pendente' ? 'bg-amber-600 hover:bg-amber-700 text-white' : ''
             }`}
           >
-            Pendentes ({pendingCount})
+            A decidir ({pendingCount})
           </Button>
           <Button
             size="sm"
@@ -179,11 +166,16 @@ export default function Suggestions() {
           <CardContent className="py-12 text-center space-y-3">
             <CheckCircle2 className="h-10 w-10 text-slate-400 mx-auto" />
             <h3 className="font-semibold text-slate-700 text-sm">
-              Nenhuma sugestão encontrada neste filtro
+              {filterType === 'pendente'
+                ? 'Nada para decidir agora'
+                : filterType === 'aceita'
+                  ? 'Nenhuma sugestão aceita'
+                  : 'Nenhuma sugestão recusada'}
             </h3>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              Peça ao agente para analisar a configuração atual do seu cérebro digital para obter
-              novas ideias.
+              {filterType === 'pendente'
+                ? 'Tudo decidido. Ao aceitar ou recusar, a sugestão sai daqui e vai para a aba dela.'
+                : 'As sugestões que você decidir aparecem nesta aba.'}
             </p>
             <Button
               size="sm"

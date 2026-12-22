@@ -1,11 +1,29 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Network, Link2, Unlink, Download, Upload, ArrowLeftRight, Trash2, Bot } from 'lucide-react'
+import {
+  Network,
+  Link2,
+  Unlink,
+  Download,
+  Upload,
+  ArrowLeftRight,
+  Trash2,
+  Bot,
+  Eye,
+  X,
+} from 'lucide-react'
 import { useBrain } from '@/context/BrainContext'
 import { ACTIVE_BRAIN_ID } from '@/context/brainNetwork'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -56,6 +74,9 @@ export default function CerebrosConectados() {
   const [bridgeFromModule, setBridgeFromModule] = useState('')
   const [bridgeToModule, setBridgeToModule] = useState('')
   const [bridgePurpose, setBridgePurpose] = useState('')
+  // cerebro aberto no detalhe (clique no cartao)
+  const [aberto, setAberto] = useState<string | null>(null)
+  const cerebroAberto = linkedBrains.find((b) => b.id === aberto) || null
 
   const targetBrain = linkedBrains.find((b) => b.id === bridgeBrainId)
   const targetModules = targetBrain?.state.modules ?? []
@@ -175,7 +196,20 @@ export default function CerebrosConectados() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {linkedBrains.map((brain) => (
-              <Card key={brain.id} className="border-slate-200 bg-white shadow-xs">
+              <Card
+                key={brain.id}
+                className="border-slate-200 bg-white shadow-xs cursor-pointer hover:border-indigo-300 hover:shadow-sm transition-all"
+                onClick={() => setAberto(brain.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setAberto(brain.id)
+                  }
+                }}
+                aria-label={`Ver o cérebro ${brain.name}`}
+              >
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between gap-3">
                     <CardTitle className="text-base font-semibold text-slate-900 leading-snug">
@@ -194,9 +228,24 @@ export default function CerebrosConectados() {
                   <div className="flex flex-wrap gap-2 pt-1">
                     <Button
                       size="sm"
+                      variant="outline"
+                      className="gap-1.5"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setAberto(brain.id)
+                      }}
+                    >
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                      Ver o cérebro
+                    </Button>
+                    <Button
+                      size="sm"
                       variant={activeBrainId === brain.id ? 'secondary' : 'outline'}
                       className="gap-1.5"
-                      onClick={() => setActiveBrain(brain.id)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setActiveBrain(brain.id)
+                      }}
                       disabled={activeBrainId === brain.id}
                     >
                       <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
@@ -205,8 +254,11 @@ export default function CerebrosConectados() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="gap-1.5 text-red-500 hover:text-red-600 hover:bg-red-950/40"
-                      onClick={() => unpairBrain(brain.id)}
+                      className="gap-1.5 text-red-500 hover:text-red-600 hover:bg-red-50"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        unpairBrain(brain.id)
+                      }}
                     >
                       <Unlink className="h-4 w-4" aria-hidden="true" />
                       Desfazer pareamento
@@ -354,6 +406,119 @@ export default function CerebrosConectados() {
             })}
           </div>
         ) : null}
+
+        {/* Detalhe do cérebro pareado */}
+        <Dialog open={cerebroAberto !== null} onOpenChange={(o) => !o && setAberto(null)}>
+          <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base pr-6">
+                <Bot className="h-4 w-4 text-indigo-600 shrink-0" aria-hidden="true" />
+                {cerebroAberto?.name}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                {cerebroAberto?.description} • pareado em{' '}
+                {cerebroAberto ? formatDate(cerebroAberto.pairedAt) : ''}
+              </DialogDescription>
+            </DialogHeader>
+
+            {cerebroAberto && (
+              <div className="space-y-4">
+                {/* Resumo do que tem dentro */}
+                <div className="grid grid-cols-4 gap-2">
+                  {[
+                    { n: cerebroAberto.state.modules.length, l: 'partes' },
+                    { n: cerebroAberto.state.connections.length, l: 'ligações' },
+                    { n: cerebroAberto.state.delegations.length, l: 'delegações' },
+                    { n: cerebroAberto.state.learningTopics.length, l: 'temas' },
+                  ].map((x) => (
+                    <div
+                      key={x.l}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-center"
+                    >
+                      <div className="text-lg font-bold text-slate-900 leading-tight">{x.n}</div>
+                      <div className="text-[10px] text-slate-500">{x.l}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Partes */}
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-700 mb-1.5 uppercase tracking-wide">
+                    Partes
+                  </div>
+                  {cerebroAberto.state.modules.length === 0 ? (
+                    <p className="text-xs text-slate-500">Nenhuma parte neste cérebro.</p>
+                  ) : (
+                    <div className="space-y-1">
+                      {cerebroAberto.state.modules.map((m) => (
+                        <div
+                          key={m.id}
+                          className="flex items-center gap-2 text-xs px-2 py-1.5 rounded-md border border-slate-100 bg-white"
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: m.color || '#6366f1' }}
+                          />
+                          <span className="font-medium text-slate-800 truncate">{m.name}</span>
+                          {m.functionName && (
+                            <span className="text-[10px] text-slate-400 ml-auto truncate max-w-[45%]">
+                              {m.functionName}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Temas */}
+                {cerebroAberto.state.learningTopics.length > 0 && (
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-700 mb-1.5 uppercase tracking-wide">
+                      Temas de estudo
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {cerebroAberto.state.learningTopics.map((t) => (
+                        <Badge
+                          key={t.id}
+                          variant="outline"
+                          className="text-[10px] border-slate-300 text-slate-700"
+                        >
+                          {t.title}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Acoes */}
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+                  <Button
+                    size="sm"
+                    className="gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white"
+                    onClick={() => {
+                      if (cerebroAberto) setActiveBrain(cerebroAberto.id)
+                      setAberto(null)
+                    }}
+                    disabled={activeBrainId === cerebroAberto.id}
+                  >
+                    <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                    {activeBrainId === cerebroAberto.id ? 'Já é o ativo' : 'Tornar ativo'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5"
+                    onClick={() => setAberto(null)}
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                    Fechar
+                  </Button>
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
 
         <p className="text-xs text-slate-500">
           Dica: os temas de estudo ficam na página{' '}

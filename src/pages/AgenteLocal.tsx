@@ -13,6 +13,14 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 
 /**
  * Aba para conversar com o agente local (o programa em Python que roda em
@@ -40,6 +48,93 @@ type Mensagem = {
   ferramentas?: string[]
   rodadas?: number
   segundos?: number
+}
+
+type ItemGrande = {
+  caminho: string
+  nome: string
+  tamanho_legivel: string
+  dias_parado: number
+}
+
+type GrupoDuplicata = {
+  sha256: string
+  tamanho_legivel: string
+  quantidade: number
+  desperdicio_legivel: string
+  arquivos: string[]
+}
+
+type Varredura = {
+  ok: boolean
+  motivo?: string
+  quando?: string
+  idade_min?: number
+  segundos?: number
+  parou_cedo?: boolean
+  arquivos_vistos?: number
+  grandes?: {
+    limite_mb: number
+    quantidade: number
+    total_legivel: string
+    itens: ItemGrande[]
+  }
+  duplicatas?: {
+    quantidade: number
+    desperdicio_legivel: string
+    itens: GrupoDuplicata[]
+  }
+  regra?: string
+}
+
+type Backup = {
+  nome: string
+  caminho: string
+  bytes: number
+  criado_em: string
+}
+
+type Previa = {
+  ok?: boolean
+  resumo_antes?: string
+  corrigiveis?: number
+  acoes?: string[]
+  manuais?: { tipo: string; nome: string; ids?: string[]; quantidade: number; por_que_nao: string }[]
+  erro?: string
+}
+
+type ResultadoCorrecao = {
+  ok?: boolean
+  nada_a_fazer?: boolean
+  antes?: string
+  depois?: string
+  acoes?: string[]
+  quantidade?: number
+  backup?: string
+  erro?: string
+}
+
+type Achado = {
+  tipo: string
+  gravidade: string
+  titulo: string
+  detalhe: string
+  ids?: string[]
+  nomes?: string[]
+  acao: string
+}
+
+type Diagnostico = {
+  resumo: {
+    partes: number
+    ligacoes: number
+    delegacoes: number
+    temas: number
+    sugestoes: number
+    problemas: number
+    por_gravidade: Record<string, number>
+  }
+  achados: Achado[]
 }
 
 type Candidato = {
@@ -90,8 +185,28 @@ export default function AgenteLocal() {
   const [candidatos, setCandidatos] = useState<Candidato[]>([])
   const [varrendo, setVarrendo] = useState(false)
   const [limiteMb, setLimiteMb] = useState(100)
+  const [diagnostico, setDiagnostico] = useState<Diagnostico | null>(null)
+  const [diagnosticando, setDiagnosticando] = useState(false)
+  const [corrigindo, setCorrigindo] = useState(false)
+  const [varredura, setVarredura] = useState<Varredura | null>(null)
+  const [varrendoAgora, setVarrendoAgora] = useState(false)
+  const [correcao, setCorrecao] = useState<ResultadoCorrecao | null>(null)
+  const [previa, setPrevia] = useState<Previa | null>(null)
+  const [backups, setBackups] = useState<Backup[]>([])
+  const [mostrarBackups, setMostrarBackups] = useState(false)
   const [quarentena, setQuarentena] = useState<ItemQuarentena[]>([])
   const [mostrarQuarentena, setMostrarQuarentena] = useState(false)
+  // Confirmacao na propria tela: dentro do app Tauri o window.confirm
+  // devolve "nao" sem mostrar nada, entao o botao parecia morto.
+  const [pedido, setPedido] = useState<{ texto: string; resolver: (v: boolean) => void } | null>(
+    null
+  )
+  const confirmar = (texto: string) =>
+    new Promise<boolean>((resolver) => setPedido({ texto, resolver }))
+  const responder = (valor: boolean) => {
+    pedido?.resolver(valor)
+    setPedido(null)
+  }
   const fimRef = useRef<HTMLDivElement>(null)
   const areaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -192,6 +307,7 @@ export default function AgenteLocal() {
   useEffect(() => {
     buscarPropostas()
     buscarQuarentena()
+    buscarVarredura()
     const timer = setInterval(() => {
       buscarPropostas()
       buscarQuarentena()
@@ -211,10 +327,9 @@ export default function AgenteLocal() {
   }
 
   const restaurar = async (item: ItemQuarentena) => {
-    const ok = window.confirm(
+    if (!(await confirmar(
       `Devolver "${item.nome}" para:\n\n${item.origem}\n\nSe já existe um arquivo nesse caminho, não sobrescrevo.`
-    )
-    if (!ok) return
+    ))) return
 
     setDecidindo(item.id)
     try {
@@ -247,6 +362,214 @@ export default function AgenteLocal() {
     } finally {
       setDecidindo(null)
       buscarQuarentena()
+    }
+  }
+
+  const rodarDiagnostico = async () => {
+    setDiagnosticando(true)
+    try {
+      const r = await fetch(`${AGENTE}/diagnostico`, { signal: AbortSignal.timeout(30000) })
+      const d = await r.json()
+      if (d.erro) {
+        setMensagens((m) => [
+          ...m,
+          { id: crypto.randomUUID(), de: 'sistema', texto: `Diagnóstico falhou: ${d.erro}` },
+        ])
+        setDiagnostico(null)
+      } else {
+        setDiagnostico(d)
+        try {
+          const rp = await fetch(`${AGENTE}/corrigir-previa`, {
+            signal: AbortSignal.timeout(15000),
+          })
+          if (rp.ok) setPrevia(await rp.json())
+        } catch {
+          setPrevia(null)
+        }
+      }
+    } catch {
+      setMensagens((m) => [
+        ...m,
+        { id: crypto.randomUUID(), de: 'sistema', texto: 'Não consegui falar com o agente.' },
+      ])
+    } finally {
+      setDiagnosticando(false)
+    }
+  }
+
+  const buscarVarredura = async () => {
+    try {
+      const r = await fetch(`${AGENTE}/varredura`, { signal: AbortSignal.timeout(6000) })
+      if (!r.ok) return
+      const d = await r.json()
+      setVarredura(d)
+    } catch {
+      /* agente fora do ar */
+    }
+  }
+
+  const varrerAgora = async () => {
+    setVarrendoAgora(true)
+    try {
+      const r = await fetch(`${AGENTE}/varrer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const d = await r.json()
+      if (d.erro) {
+        setMensagens((m) => [
+          ...m,
+          { id: crypto.randomUUID(), de: 'sistema', texto: `Varredura falhou: ${d.erro}` },
+        ])
+      } else {
+        setVarredura(d)
+      }
+    } catch {
+      setMensagens((m) => [
+        ...m,
+        { id: crypto.randomUUID(), de: 'sistema', texto: 'Não consegui falar com o agente.' },
+      ])
+    } finally {
+      setVarrendoAgora(false)
+    }
+  }
+
+  const removerParte = async (nome: string, ids?: string[]) => {
+    const id = ids && ids.length > 0 ? ids[0] : nome
+    if (!(await confirmar(
+      `Remover a parte "${nome}" do cérebro?\n\n` +
+        'As ligações, delegações e temas que dependem dela também saem.\n' +
+        'Um backup é gravado antes, e você pode voltar por "Ver backups do cérebro".'
+    ))) return
+
+    setCorrigindo(true)
+    try {
+      const r = await fetch(`${AGENTE}/remover-parte`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, nome }),
+      })
+      const d = await r.json()
+      if (d.erro) {
+        setMensagens((m) => [
+          ...m,
+          { id: crypto.randomUUID(), de: 'sistema', texto: d.erro as string },
+        ])
+      } else {
+        setMensagens((m) => [
+          ...m,
+          {
+            id: crypto.randomUUID(),
+            de: 'sistema',
+            texto:
+              `Removi "${d.removida}". Saíram junto: ${d.ligacoes_removidas} ligação(ões), ` +
+              `${d.delegacoes_removidas} delegação(ões), ${d.temas_removidos} tema(s). ` +
+              `Agora: ${d.depois}.`,
+          },
+        ])
+        await rodarDiagnostico()
+        buscarBackups()
+      }
+    } catch {
+      setMensagens((m) => [
+        ...m,
+        { id: crypto.randomUUID(), de: 'sistema', texto: 'Não consegui falar com o agente.' },
+      ])
+    } finally {
+      setCorrigindo(false)
+    }
+  }
+
+  const buscarBackups = async () => {
+    try {
+      const r = await fetch(`${AGENTE}/backups`, { signal: AbortSignal.timeout(6000) })
+      if (!r.ok) return
+      const d = await r.json()
+      setBackups(d.backups || [])
+    } catch {
+      /* agente fora do ar */
+    }
+  }
+
+  const consertar = async () => {
+    if (!(await confirmar(
+      'Vou juntar as duplicatas do seu cérebro.\n\n' +
+        '• partes repetidas: a de mais vínculos fica, as outras somem com os vínculos preservados\n' +
+        '• ligações repetidas: fica uma de cada par\n' +
+        '• temas repetidos: ficam juntos, somando as sessões\n' +
+        '• sugestões repetidas: ficam recusadas\n\n' +
+        'Um backup é gravado antes. O app precisa estar FECHADO em outra janela? Não — ele grava ao sair.\n\n' +
+        'Confirma?'
+    ))) return
+
+    setCorrigindo(true)
+    try {
+      const r = await fetch(`${AGENTE}/corrigir`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const d: ResultadoCorrecao = await r.json()
+      if (d.erro) {
+        setMensagens((m) => [
+          ...m,
+          { id: crypto.randomUUID(), de: 'sistema', texto: `Não consegui consertar: ${d.erro}` },
+        ])
+      } else {
+        setCorrecao(d)
+        await rodarDiagnostico()
+        buscarBackups()
+      }
+    } catch {
+      setMensagens((m) => [
+        ...m,
+        { id: crypto.randomUUID(), de: 'sistema', texto: 'Não consegui falar com o agente.' },
+      ])
+    } finally {
+      setCorrigindo(false)
+    }
+  }
+
+  const restaurarBackup = async (b: Backup) => {
+    if (!(await confirmar(
+      `Voltar o cérebro para como estava em ${b.criado_em}?\n\n` +
+        'Tudo que você fez depois disso será desfeito.\n' +
+        'O estado atual é salvo antes, então dá para desfazer.'
+    ))) return
+
+    setCorrigindo(true)
+    try {
+      const r = await fetch(`${AGENTE}/restaurar-backup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome: b.nome }),
+      })
+      const d = await r.json()
+      if (d.erro) {
+        setMensagens((m) => [
+          ...m,
+          { id: crypto.randomUUID(), de: 'sistema', texto: d.erro as string },
+        ])
+      } else {
+        setMensagens((m) => [
+          ...m,
+          {
+            id: crypto.randomUUID(),
+            de: 'sistema',
+            texto: `Cérebro voltou ao estado de ${b.criado_em}. Agora: ${d.depois}.`,
+          },
+        ])
+        await rodarDiagnostico()
+        buscarBackups()
+      }
+    } catch {
+      setMensagens((m) => [
+        ...m,
+        { id: crypto.randomUUID(), de: 'sistema', texto: 'Não consegui falar com o agente.' },
+      ])
+    } finally {
+      setCorrigindo(false)
     }
   }
 
@@ -420,7 +743,16 @@ export default function AgenteLocal() {
         </Card>
       )}
 
-      <div className="shrink-0 mt-3 flex items-center gap-2">
+      <div className="shrink-0 mt-3 flex items-center gap-2 flex-wrap">
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 text-[11px] border-slate-300"
+          disabled={diagnosticando}
+          onClick={rodarDiagnostico}
+        >
+          {diagnosticando ? 'Verificando...' : 'Diagnóstico do cérebro'}
+        </Button>
         <Button
           size="sm"
           variant="outline"
@@ -471,6 +803,280 @@ export default function AgenteLocal() {
           </div>
         </div>
       )}
+
+      {varredura && varredura.ok && (
+        <div className="shrink-0 mt-3 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <div className="text-xs font-semibold text-sky-900">
+              A máquina se examinou
+              {varredura.idade_min !== undefined && (
+                <span className="font-normal text-sky-700">
+                  {' '}
+                  — {varredura.idade_min < 60
+                    ? `há ${varredura.idade_min} min`
+                    : `há ${Math.round(varredura.idade_min / 60)} h`}
+                </span>
+              )}
+            </div>
+            <button
+              onClick={varrerAgora}
+              disabled={varrendoAgora}
+              className="text-[11px] text-sky-700 hover:text-sky-900 underline underline-offset-2 disabled:opacity-50"
+            >
+              {varrendoAgora ? 'varrendo...' : 'varrer agora'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="bg-white rounded-lg border border-sky-200 px-2.5 py-2">
+              <div className="text-[10px] text-slate-500">arquivos grandes</div>
+              <div className="text-sm font-semibold text-slate-900">
+                {varredura.grandes?.quantidade ?? 0}
+                <span className="text-[11px] font-normal text-slate-500 ml-1">
+                  {varredura.grandes?.total_legivel}
+                </span>
+              </div>
+              {varredura.grandes?.itens?.slice(0, 3).map((g) => (
+                <div key={g.caminho} className="text-[10px] text-slate-600 truncate" title={g.caminho}>
+                  {g.nome} · {g.tamanho_legivel}
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-white rounded-lg border border-sky-200 px-2.5 py-2">
+              <div className="text-[10px] text-slate-500">duplicatas</div>
+              <div className="text-sm font-semibold text-slate-900">
+                {varredura.duplicatas?.quantidade ?? 0}
+                <span className="text-[11px] font-normal text-slate-500 ml-1">
+                  {varredura.duplicatas?.desperdicio_legivel} repetidos
+                </span>
+              </div>
+              {varredura.duplicatas?.itens?.slice(0, 3).map((g) => (
+                <div key={g.sha256} className="text-[10px] text-slate-600 truncate">
+                  {g.quantidade} cópias de {g.tamanho_legivel}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="text-[10px] text-sky-700 mt-1.5">
+            {varredura.regra}
+            {varredura.parou_cedo && ' (parou no teto de tempo — resultado parcial)'}
+          </div>
+        </div>
+      )}
+
+      {diagnostico && (
+        <div className="shrink-0 mt-3 rounded-xl border border-slate-300 bg-white px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="text-xs font-semibold text-slate-900">
+              {diagnostico.resumo.problemas === 0
+                ? 'Nada duplicado — o cérebro está limpo'
+                : `${diagnostico.resumo.problemas} problema(s) encontrado(s)`}
+            </div>
+            <button
+              onClick={() => setDiagnostico(null)}
+              className="text-[11px] text-slate-500 hover:text-slate-900"
+            >
+              fechar
+            </button>
+          </div>
+
+          <div className="text-[11px] text-slate-600 mb-2">
+            {diagnostico.resumo.partes} partes · {diagnostico.resumo.ligacoes} ligações ·{' '}
+            {diagnostico.resumo.delegacoes} delegações · {diagnostico.resumo.temas} temas ·{' '}
+            {diagnostico.resumo.sugestoes} sugestões
+          </div>
+
+          {diagnostico.achados.length > 0 && (
+            <div className="space-y-2">
+              {diagnostico.achados.map((a, i) => {
+                const alta = a.gravidade === 'alta'
+                const media = a.gravidade === 'media'
+                return (
+                  <div
+                    key={`${a.tipo}-${i}`}
+                    className={`rounded-lg border px-2.5 py-2 ${
+                      alta
+                        ? 'border-red-200 bg-red-50/60'
+                        : media
+                          ? 'border-amber-200 bg-amber-50/60'
+                          : 'border-slate-200 bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold text-slate-900 break-words">
+                      {a.titulo}
+                    </div>
+                    <div className="text-[11px] text-slate-600">{a.detalhe}</div>
+                    {a.nomes && a.nomes.length > 0 && (
+                      <div className="text-[10px] text-slate-500 mt-1">
+                        {a.nomes.join(' · ')}
+                      </div>
+                    )}
+                    <div className="text-[10px] text-slate-500 mt-1 italic">{a.acao}</div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {previa && previa.manuais && previa.manuais.length > 0 && (
+            <div className="mt-2 pt-2 border-t border-slate-200">
+              <div className="text-[11px] text-slate-700 mb-1.5">
+                Estas o motor criou sozinho. Não removo por conta própria — você decide:
+              </div>
+              <div className="space-y-1.5">
+                {previa.manuais.map((m) => (
+                  <div
+                    key={m.nome}
+                    className="flex flex-wrap items-center gap-2 bg-white rounded-lg border border-slate-200 px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-slate-900 break-words">
+                        {m.nome}
+                        {m.quantidade > 1 && (
+                          <span className="text-[10px] font-normal text-slate-500">
+                            {' '}
+                            ({m.quantidade}×)
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        pode ser útil — removê-la leva junto as ligações dela
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[11px] border-slate-300"
+                      disabled={corrigindo}
+                      onClick={() => removerParte(m.nome, m.ids)}
+                    >
+                      Remover
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {previa && (previa.corrigiveis ?? 0) > 0 ? (
+            <div className="mt-2 pt-2 border-t border-slate-200">
+              <Button
+                size="sm"
+                className="h-7 text-[11px] bg-slate-800 hover:bg-slate-900"
+                disabled={corrigindo}
+                onClick={consertar}
+              >
+                {corrigindo
+                  ? 'Consertando...'
+                  : `Consertar ${previa.corrigiveis} problema(s)`}
+              </Button>
+              <span className="text-[10px] text-slate-500 ml-2">
+                faz backup antes · ⌘Q no app antes de usar
+              </span>
+            </div>
+          ) : previa && (previa.corrigiveis ?? 0) === 0 && diagnostico.resumo.problemas > 0 ? (
+            <div className="mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-600">
+              Nada aqui para eu consertar sozinho. Decida nos botões acima.
+            </div>
+          ) : null}
+
+          <div className="text-[10px] text-slate-400 mt-2">
+            Só leitura — nada foi alterado.
+          </div>
+        </div>
+      )}
+
+      {correcao && (
+        <div className="shrink-0 mt-3 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-emerald-900">
+              {correcao.nada_a_fazer
+                ? 'Nada a consertar — já estava limpo'
+                : `${correcao.quantidade} correção(ões) feita(s)`}
+            </div>
+            <button
+              onClick={() => setCorrecao(null)}
+              className="text-[11px] text-emerald-700 hover:text-emerald-900"
+            >
+              fechar
+            </button>
+          </div>
+          {correcao.antes && correcao.depois && correcao.antes !== correcao.depois && (
+            <div className="text-[11px] text-emerald-800 mt-1">
+              Antes: {correcao.antes}
+              <br />
+              Agora: {correcao.depois}
+            </div>
+          )}
+          {correcao.acoes && correcao.acoes.length > 0 && (
+            <ul className="text-[10px] text-emerald-800 mt-1.5 space-y-0.5">
+              {correcao.acoes.slice(0, 8).map((a, i) => (
+                <li key={i}>· {a}</li>
+              ))}
+              {correcao.acoes.length > 8 && (
+                <li className="italic">e mais {correcao.acoes.length - 8}...</li>
+              )}
+            </ul>
+          )}
+          {correcao.backup && (
+            <div className="text-[10px] text-emerald-700 mt-1.5 break-all">
+              backup: {correcao.backup}
+            </div>
+          )}
+          <div className="text-[10px] text-emerald-700 mt-1.5">
+            Feche e abra o app (⌘Q) para o mapa mostrar o resultado.
+          </div>
+        </div>
+      )}
+
+      <div className="shrink-0 mt-3">
+        <button
+          onClick={() => {
+            setMostrarBackups((v) => !v)
+            if (!mostrarBackups) buscarBackups()
+          }}
+          className="text-[11px] text-slate-600 hover:text-slate-900 underline underline-offset-2"
+        >
+          {mostrarBackups ? 'Esconder' : 'Ver'} backups do cérebro ({backups.length})
+        </button>
+
+        {mostrarBackups && (
+          <div className="mt-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5">
+            {backups.length === 0 ? (
+              <div className="text-[11px] text-slate-500">
+                Nenhum backup ainda. O primeiro é criado quando você usar "Consertar".
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {backups.map((b) => (
+                  <div
+                    key={b.nome}
+                    className="flex flex-wrap items-center gap-2 bg-white rounded-lg border border-slate-200 px-2.5 py-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-slate-900">{b.criado_em}</div>
+                      <div className="text-[10px] text-slate-500 truncate" title={b.caminho}>
+                        {(b.bytes / 1024).toFixed(1)} KB
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[11px] border-slate-300"
+                      disabled={corrigindo}
+                      onClick={() => restaurarBackup(b)}
+                    >
+                      Voltar para este
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {quarentena.length > 0 && (
         <div className="shrink-0 mt-3">
@@ -722,6 +1328,31 @@ export default function AgenteLocal() {
           </Button>
         </div>
       </form>
+
+      {/* Confirmacao na propria tela. O window.confirm nao abre dentro do
+          app Tauri, e o botao parecia nao fazer nada. */}
+      <Dialog open={pedido !== null} onOpenChange={(aberto) => !aberto && responder(false)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base">Confirmar</DialogTitle>
+            <DialogDescription className="text-xs text-slate-600 whitespace-pre-line leading-relaxed">
+              {pedido?.texto}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => responder(false)}>
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              className="bg-slate-800 hover:bg-slate-900 text-white"
+              onClick={() => responder(true)}
+            >
+              Confirmar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

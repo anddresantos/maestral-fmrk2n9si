@@ -431,6 +431,38 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corpo)
             return
+        if self.path == "/varredura":
+            # o ultimo retrato gravado, sem varrer de novo
+            try:
+                import varredura
+                self._responder(200, varredura.ultima())
+            except Exception as e:
+                self._responder(500, {"erro": f"falha ao ler a varredura: {e}"})
+            return
+        if self.path == "/corrigir-previa":
+            try:
+                import corrigir
+                self._responder(200, corrigir.previa())
+            except Exception as e:
+                self._responder(500, {"erro": f"falha na prévia: {e}"})
+            return
+        if self.path == "/backups":
+            try:
+                import corrigir
+                self._responder(200, corrigir.listar_backups())
+            except Exception as e:
+                self._responder(500, {"erro": f"falha ao listar backups: {e}"})
+            return
+        if self.path == "/diagnostico":
+            try:
+                import diagnostico
+                estado = diagnostico.ler_estado()
+                dados = diagnostico.diagnosticar(estado)
+            except Exception as e:
+                self._responder(503, {"erro": f"diagnostico indisponivel: {e}"})
+                return
+            self._responder(200, dados)
+            return
         if self.path.startswith("/candidatos"):
             # varredura deterministica: nao passa pelo modelo
             from urllib.parse import urlparse, parse_qs
@@ -483,7 +515,17 @@ class Handler(BaseHTTPRequestHandler):
             self._responder(404, {"erro": "use / (a pagina), GET /saude ou POST /perguntar"})
 
     def do_POST(self):
-        if self.path not in ("/perguntar", "/aprovar", "/recusar", "/propor", "/restaurar"):
+        if self.path not in (
+            "/perguntar",
+            "/aprovar",
+            "/recusar",
+            "/propor",
+            "/restaurar",
+            "/corrigir",
+            "/restaurar-backup",
+            "/varrer",
+            "/remover-parte",
+        ):
             self._responder(404, {"erro": "roteiro desconhecido"})
             return
         tamanho = int(self.headers.get("Content-Length", 0))
@@ -513,6 +555,58 @@ class Handler(BaseHTTPRequestHandler):
                 )
             except Exception as e:
                 self._responder(500, {"erro": f"falha ao propor: {type(e).__name__}: {e}"})
+                return
+            self._responder(400 if "erro" in resultado else 200, resultado)
+            return
+
+        # remover-parte: tira UMA parte do cerebro, com o que dependia dela.
+        if self.path == "/remover-parte":
+            alvo = (corpo.get("id") or corpo.get("nome") or "").strip()
+            if not alvo:
+                self._responder(400, {"erro": "informe 'id' ou 'nome' da parte"})
+                return
+            try:
+                import corrigir
+                resultado = corrigir.remover_parte(alvo)
+            except Exception as e:
+                self._responder(500, {"erro": f"falha ao remover: {type(e).__name__}: {e}"})
+                return
+            self._responder(400 if "erro" in resultado else 200, resultado)
+            return
+
+        # varrer: examina as pastas e grava o retrato. NAO move nem apaga nada.
+        if self.path == "/varrer":
+            try:
+                import varredura
+                resultado = varredura.varrer(ferramentas)
+            except Exception as e:
+                self._responder(500, {"erro": f"falha na varredura: {type(e).__name__}: {e}"})
+                return
+            self._responder(200 if resultado.get("ok") else 400, resultado)
+            return
+
+        # corrigir: conserta as duplicatas do cerebro. Faz backup antes.
+        if self.path == "/corrigir":
+            try:
+                import corrigir
+                resultado = corrigir.aplicar_correcoes()
+            except Exception as e:
+                self._responder(500, {"erro": f"falha ao corrigir: {type(e).__name__}: {e}"})
+                return
+            self._responder(400 if "erro" in resultado else 200, resultado)
+            return
+
+        # restaurar-backup: volta o cerebro ao estado de um backup.
+        if self.path == "/restaurar-backup":
+            nome = (corpo.get("nome") or "").strip()
+            if not nome:
+                self._responder(400, {"erro": "campo 'nome' vazio"})
+                return
+            try:
+                import corrigir
+                resultado = corrigir.restaurar_backup(nome)
+            except Exception as e:
+                self._responder(500, {"erro": f"falha ao restaurar: {type(e).__name__}: {e}"})
                 return
             self._responder(400 if "erro" in resultado else 200, resultado)
             return
