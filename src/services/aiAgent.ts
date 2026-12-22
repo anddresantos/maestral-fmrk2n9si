@@ -109,7 +109,7 @@ export function analyzeBrainWithRules(
         title: `Retomar o tema "${topic.title}"`,
         text: isDirect
           ? `Tema parado há ${daysIdle === null ? 'várias semanas (nunca estudado)' : `${daysIdle} dia(s)`}. Registre uma sessão de estudo agora: ${owner?.name || 'a parte responsável'} cuida deste tema.`
-          : `Detectei que o tema "${topic.title}" (nível ${LEVEL_LABELS[topic.level]}, ${topic.progress}% concluído) está estagnado${daysIdle === null ? ' e nunca teve uma sessão registrada' : ` — a última sessão foi há ${daysIdle} dia(s)`}. Sugiro uma sessão de estudo de 25 minutos conduzida pela parte "${owner?.name || 'responsável não encontrado'}", com o Cérebro Companheiro preparando perguntas de revisão para fixar o conteúdo.`,
+          : `"${topic.title}" está em ${topic.progress}% e ${daysIdle === null ? 'nunca teve sessão' : `parou há ${daysIdle} dia(s)`}. Uma sessão de 25 minutos resolve; quem cuida é ${owner?.name || 'ninguém ainda'}.`,
         status: 'pendente',
         fromModuleId: topic.moduleId,
         toModuleId: topic.moduleId,
@@ -172,7 +172,7 @@ export function analyzeBrainWithRules(
         title: `Integrar a parte isolada "${mod.name}"`,
         text: isDirect
           ? `"${mod.name}" está sem nenhuma conexão. Crie um canal no mapa ou use uma ponte com o Cérebro Companheiro.`
-          : `A parte "${mod.name}" (${mod.functionName}) está isolada no mapa, sem nenhum canal de comunicação. Sugiro conectá-la a um nó central ou, se houver um Cérebro Companheiro pareado, criar uma ponte de treinamento para que ela receba apoio na sua função.`,
+          : `"${mod.name}" está sozinha no mapa, sem ligação nenhuma. Ligue a uma parte central, ou faça uma ponte com o Cérebro Companheiro.`,
         status: 'pendente',
         fromModuleId: mod.id,
         toModuleId: mod.id,
@@ -208,13 +208,9 @@ export function analyzeBrainWithRules(
         title: `Plano de treinamento: ${ordered.length} temas em sequência`,
         text: isDirect
           ? `Ordem sugerida: ${ordered.map((t, i) => `${i + 1}. ${t.title}`).join('; ')}. O Cérebro Companheiro ajuda a treinar cada etapa via ponte.`
-          : `Montei um plano de treinamento considerando estagnação e progresso de cada tema. A ordem sugerida é: ${ordered
-              .map(
-                (t, i) => `${i + 1}. "${t.title}" (nível ${LEVEL_LABELS[t.level]}, ${t.progress}%)`,
-              )
-              .join(
-                '; ',
-              )}. Cada etapa pode ser ensaiada com o Cérebro Companheiro através de uma ponte de treinamento, que prepara perguntas e revisões antes de você avançar.`,
+          : `Do mais parado ao mais adiantado: ${ordered
+              .map((t, i) => `${i + 1}. ${t.title} (${t.progress}%)`)
+              .join(' · ')}. O Cérebro Companheiro treina cada etapa com você.`,
         status: 'pendente',
         fromModuleId: ordered[0].moduleId,
         toModuleId: ordered[ordered.length - 1].moduleId,
@@ -251,7 +247,7 @@ export function analyzeBrainWithRules(
       if (aIsInput && bIsProc) {
         shouldSuggestConn = true
         connTitle = `Ligar ${modA.name} ao ${modB.name}`
-        connText = `O módulo "${modA.name}" coleta informações brutas e precisa descarregar de forma direta no "${modB.name}" para evitar sobrecarga.`
+        connText = `"${modA.name}" junta informação bruta e passa para "${modB.name}", que organiza. Sem isso, "${modA.name}" acumula.`
         connLabel = 'Fluxo de dados e triagem'
       } else if (aIsProc && bIsExec) {
         shouldSuggestConn = true
@@ -266,7 +262,7 @@ export function analyzeBrainWithRules(
       } else if ((aCount === 0 || bCount === 0) && newSuggestions.length < 6) {
         shouldSuggestConn = true
         connTitle = `Conectar parte isolada (${modA.name} ↔ ${modB.name})`
-        connText = `O módulo "${aCount === 0 ? modA.name : modB.name}" está isolado na rede. Recomendo criar este vínculo para mantê-lo integrado ao fluxo de pensamento.`
+        connText = `"${aCount === 0 ? modA.name : modB.name}" está sem ligação. Um vínculo resolve.`
         connLabel = 'Integração de nó isolado'
       }
 

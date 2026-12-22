@@ -153,9 +153,9 @@ export default function AgentChat() {
                 {/* Bloco de sugestões anexadas à resposta do agente */}
                 {isAgent && messageSuggestions.length > 0 && (
                   <div className="pt-2 border-t border-slate-100 space-y-2">
-                    <p className="text-[11px] font-semibold text-indigo-900 uppercase tracking-wider flex items-center gap-1">
-                      <Sparkles className="h-3 w-3 text-indigo-600" />
-                      Sugestões geradas nesta análise:
+                    <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                      <Sparkles className="h-3 w-3 text-indigo-400" />
+                      Sugestões
                     </p>
                     <div className="space-y-2">
                       {messageSuggestions.map((sug) => {
