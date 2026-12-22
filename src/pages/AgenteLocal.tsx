@@ -828,34 +828,61 @@ export default function AgenteLocal() {
           </div>
 
           <div className="grid grid-cols-2 gap-2">
+            {/* arquivos grandes */}
             <div className="bg-white rounded-lg border border-sky-200 px-2.5 py-2">
-              <div className="text-[10px] text-slate-500">arquivos grandes</div>
-              <div className="text-sm font-semibold text-slate-900">
-                {varredura.grandes?.quantidade ?? 0}
-                <span className="text-[11px] font-normal text-slate-500 ml-1">
-                  {varredura.grandes?.total_legivel}
-                </span>
+              <div className="text-[10px] text-slate-500">
+                acima de {varredura.grandes?.limite_mb ?? 300} MB
               </div>
-              {varredura.grandes?.itens?.slice(0, 3).map((g) => (
-                <div key={g.caminho} className="text-[10px] text-slate-600 truncate" title={g.caminho}>
-                  {g.nome} · {g.tamanho_legivel}
-                </div>
-              ))}
+              {(varredura.grandes?.quantidade ?? 0) === 0 ? (
+                <div className="text-[11px] text-slate-500 mt-0.5">nenhum</div>
+              ) : (
+                <>
+                  <div className="text-sm font-semibold text-slate-900">
+                    {varredura.grandes?.quantidade}
+                    <span className="text-[11px] font-normal text-slate-500 ml-1">
+                      {varredura.grandes?.total_legivel}
+                    </span>
+                  </div>
+                  {varredura.grandes?.itens?.slice(0, 3).map((g) => (
+                    <div
+                      key={g.caminho}
+                      className="text-[10px] text-slate-600 truncate"
+                      title={g.caminho}
+                    >
+                      {g.nome} · {g.tamanho_legivel}
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
 
+            {/* duplicatas */}
             <div className="bg-white rounded-lg border border-sky-200 px-2.5 py-2">
-              <div className="text-[10px] text-slate-500">duplicatas</div>
-              <div className="text-sm font-semibold text-slate-900">
-                {varredura.duplicatas?.quantidade ?? 0}
-                <span className="text-[11px] font-normal text-slate-500 ml-1">
-                  {varredura.duplicatas?.desperdicio_legivel} repetidos
-                </span>
-              </div>
-              {varredura.duplicatas?.itens?.slice(0, 3).map((g) => (
-                <div key={g.sha256} className="text-[10px] text-slate-600 truncate">
-                  {g.quantidade} cópias de {g.tamanho_legivel}
-                </div>
-              ))}
+              <div className="text-[10px] text-slate-500">repetidos</div>
+              {(varredura.duplicatas?.quantidade ?? 0) === 0 ? (
+                <div className="text-[11px] text-slate-500 mt-0.5">nenhum</div>
+              ) : (
+                <>
+                  <div className="text-sm font-semibold text-slate-900">
+                    {varredura.duplicatas?.quantidade}
+                    <span className="text-[11px] font-normal text-slate-500 ml-1">
+                      {varredura.duplicatas?.desperdicio_legivel}
+                    </span>
+                  </div>
+                  {varredura.duplicatas?.itens?.slice(0, 3).map((g) => {
+                    const nome = (g.arquivos?.[0] || '').split('/').pop()
+                    return (
+                      <div
+                        key={g.sha256}
+                        className="text-[10px] text-slate-600 truncate"
+                        title={g.arquivos?.join('\n')}
+                      >
+                        {nome} · {g.quantidade}×
+                      </div>
+                    )
+                  })}
+                </>
+              )}
             </div>
           </div>
 
