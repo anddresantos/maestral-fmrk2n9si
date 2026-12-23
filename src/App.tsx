@@ -7,6 +7,7 @@ import Layout from './components/Layout'
 
 // Páginas do Cérebro Digital
 import Dashboard from '@/pages/Dashboard'
+import Ajustes from '@/pages/Ajustes'
 import MapEditor from '@/pages/MapEditor'
 import CreateModule from '@/pages/CreateModule'
 import ModuleDetails from '@/pages/ModuleDetails'
@@ -42,6 +43,7 @@ const App = () => (
             <Route path="/correio" element={<Correio />} />
             <Route path="/motor" element={<Motor />} />
             <Route path="/configuracoes" element={<Settings />} />
+            <Route path="/ajustes" element={<Ajustes />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

@@ -28,23 +28,6 @@ PASTAS_PERMITIDAS = [
 ]
 
 # Recusadas SEMPRE, mesmo que estejam dentro de uma pasta permitida.
-# Pastas de build e de codigo: nao sao arquivo do usuario. A varredura
-# tambem ignora estas (varredura.PASTAS_IGNORADAS) — mesma ideia nos dois
-# lugares, senao a tela mostra coisa que a varredura nao mostra.
-PASTAS_IGNORADAS_BUILD = {
-    "target",
-    "node_modules",
-    ".git",
-    "dist",
-    "build",
-    ".next",
-    "vendor",
-    "Pods",
-    "__pycache__",
-    ".venv",
-    "venv",
-}
-
 PASTAS_PROIBIDAS = [
     os.path.expanduser("~/Library"),
     os.path.expanduser("~/.ssh"),
@@ -587,12 +570,7 @@ def candidatos(pasta: str = "", tamanho_min_mb: int = 100, limite: int = 15) -> 
                 if real == pr or real.startswith(pr + os.sep):
                     bloqueada = True
                     break
-            if (
-                not bloqueada
-                and d not in PASTAS_IGNORADAS_BUILD
-                and not d.endswith(".app")
-                and not os.path.islink(filho)
-            ):
+            if not bloqueada and not os.path.islink(filho):
                 mantidas.append(d)
         dirs[:] = mantidas
         for nome in arquivos:

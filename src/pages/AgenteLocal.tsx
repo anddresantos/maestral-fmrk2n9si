@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import Ajustes from '@/pages/Ajustes'
 
 /**
  * Aba para conversar com o agente local (o programa em Python que roda em
@@ -197,6 +198,7 @@ export default function AgenteLocal() {
   })
   const [correcao, setCorrecao] = useState<ResultadoCorrecao | null>(null)
   const [previa, setPrevia] = useState<Previa | null>(null)
+  const [mostrarAjustes, setMostrarAjustes] = useState(false)
   const [backups, setBackups] = useState<Backup[]>([])
   const [mostrarBackups, setMostrarBackups] = useState(false)
   const [quarentena, setQuarentena] = useState<ItemQuarentena[]>([])
@@ -814,12 +816,30 @@ export default function AgenteLocal() {
         >
           {varrendo ? 'Varrendo...' : `Ver arquivos acima de ${limiteMb} MB em Downloads`}
         </Button>
+        <Button
+          size="sm"
+          variant={mostrarAjustes ? 'default' : 'outline'}
+          className={`h-7 text-[11px] ${
+            mostrarAjustes
+              ? 'bg-slate-800 hover:bg-slate-900 text-white'
+              : 'border-slate-300'
+          }`}
+          onClick={() => setMostrarAjustes((v) => !v)}
+        >
+          {mostrarAjustes ? 'Fechar ajustes' : 'Ajustes da máquina'}
+        </Button>
         {candidatos.length > 0 && (
           <span className="text-[11px] text-slate-500">
             {candidatos.length} acima de {limiteMb} MB — escolha o que pode sair
           </span>
         )}
       </div>
+
+      {mostrarAjustes && (
+        <div className="shrink-0 mt-3 rounded-xl border border-slate-300 bg-slate-50/70 overflow-y-auto max-h-[70vh]">
+          <Ajustes embutido />
+        </div>
+      )}
 
       {candidatos.length > 0 && (
         <div className="shrink-0 mt-2 rounded-xl border border-slate-300 bg-white px-3 py-2.5">
@@ -1095,21 +1115,23 @@ export default function AgenteLocal() {
               >
                 {corrigindo
                   ? 'Consertando...'
-                  : `Consertar ${previa.corrigiveis} problema(s)`}
+                  : `Consertar ${previa.corrigiveis} sozinho`}
               </Button>
-              <span className="text-[10px] text-slate-500 ml-2">
-                faz backup antes · ⌘Q no app antes de usar
-              </span>
-            </div>
-          ) : previa && (previa.corrigiveis ?? 0) === 0 && diagnostico.resumo.problemas > 0 ? (
-            <div className="mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-600">
-              Nada aqui para eu consertar sozinho. Decida nos botões acima.
+              <div className="text-[10px] text-slate-500 mt-1">
+                Faz uma cópia do cérebro antes de mexer. Feche o app (⌘Q) antes de
+                clicar — senão a gravação do app vence e a correção some.
+              </div>
             </div>
           ) : null}
 
-          <div className="text-[10px] text-slate-400 mt-2">
-            Só leitura — nada foi alterado.
-          </div>
+          {previa &&
+            (previa.corrigiveis ?? 0) === 0 &&
+            (previa.manuais?.length ?? 0) > 0 && (
+              <div className="mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-600">
+                Estes {previa.manuais?.length} casos são decisão sua, e só sua: eu não
+                escolho por você o que apagar. Use os botões acima.
+              </div>
+            )}
         </div>
       )}
 

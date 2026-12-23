@@ -134,8 +134,171 @@ def perguntar_ao_agente(pedido: str) -> str:
     if not resposta:
         return "O agente não devolveu texto. Tente pedir de outra forma."
 
-    # Sem rodape de chapeu: no Telegram nome interno nao informa nada.
+    # rodapé curto: qual chapéu respondeu
+    chapeu = d.get("chapeu")
+    if chapeu:
+        resposta += f"\n\n— {chapeu}"
     return resposta
+
+
+PASTA_BASE_PADRAO = os.path.expanduser("~/Documentos/maestral-base")
+ARQ_CONFIG_PASTA = os.path.expanduser("~/.maestral/base-pasta.txt")
+AGENTE_INDEXAR = "http://127.0.0.1:8091/base-indexar"
+AGENTE_ESTADO_BASE = "http://127.0.0.1:8091/base-estado"
+
+
+def _pasta_base() -> str:
+    """Onde o material fica — a mesma configuracao que o base_conhecimento usa."""
+    try:
+        if os.path.exists(ARQ_CONFIG_PASTA):
+            with open(ARQ_CONFIG_PASTA, encoding="utf-8") as f:
+                escolhida = f.read().strip()
+            if escolhida:
+                return os.path.expanduser(escolhida)
+    except Exception:
+        pass
+    return PASTA_BASE_PADRAO
+
+
+def _baixar_arquivo(file_id: str, destino: str) -> tuple[bool, str]:
+    """
+    Baixa um arquivo do Telegram para o disco.
+
+    O Telegram nao deixa baixar direto: primeiro getFile devolve o file_path,
+    depois o download sai de /file/bot<token>/<file_path>.
+    """
+    r = _api("getFile", {"file_id": file_id})
+    if not r.get("ok"):
+        return False, r.get("description", "getFile falhou")
+
+    caminho_remoto = (r.get("result") or {}).get("file_path")
+    if not caminho_remoto:
+        return False, "o Telegram nao devolveu o caminho do arquivo"
+
+    url = f"https://api.telegram.org/file/bot{_token()}/{caminho_remoto}"
+    try:
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        with urllib.request.urlopen(url, timeout=180) as resp:
+            dados = resp.read()
+        with open(destino, "wb") as f:
+            f.write(dados)
+    except Exception as e:
+        return False, f"{type(e).__name__}: {e}"
+
+    return True, f"{len(dados)} bytes"
+
+
+def _indexar() -> dict:
+    """Pede ao agente para indexar a base. Devolve a resposta."""
+    corpo = json.dumps({"recriar": True}).encode()
+    req = urllib.request.Request(
+        AGENTE_INDEXAR, data=corpo, headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return json.loads(r.read().decode())
+    except Exception as e:
+        return {"erro": f"{type(e).__name__}: {e}"}
+
+
+def receber_arquivo(chat: str, msg: dict) -> bool:
+    """
+    Trata documento/arquivo mandado no Telegram: salva na base e indexa.
+
+    Antes o bot olhava so msg['text'] e ignorava arquivo em silencio — o
+    usuario mandava o PDF e nao acontecia nada. Agora o arquivo entra na
+    pasta da base e o indice e refeito na hora.
+    """
+    doc = msg.get("document") or {}
+    audio = msg.get("audio") or {}
+
+    # foto e video nao servem para a base textual
+    if msg.get("photo") or msg.get("video") or msg.get("voice") or msg.get("sticker"):
+        responder(
+            chat,
+            "Isso eu nao consigo ler. A base aceita PDF, DOCX, TXT e MD.",
+        )
+        return True
+
+    if not doc and not audio:
+        return False
+
+    info = doc or audio
+    nome = info.get("file_name") or "arquivo-sem-nome"
+    file_id = info.get("file_id")
+    if not file_id:
+        responder(chat, "Recebi o arquivo mas nao consegui identificar.")
+        return True
+
+    ext = os.path.splitext(nome)[1].lower()
+    aceitos = (".pdf", ".docx", ".txt", ".md", ".csv", ".json")
+    if ext not in aceitos:
+        responder(
+            chat,
+            f"Nao indexo {ext or 'esse formato'}. A base aceita PDF, DOCX, TXT e MD.",
+        )
+        return True
+
+    # nome seguro: sem barra, sem .. e sem sobrepor
+    limpo = os.path.basename(nome).replace("/", "_")
+    pasta = _pasta_base()
+    destino = os.path.join(pasta, limpo)
+    if os.path.exists(destino):
+        raiz, e = os.path.splitext(destino)
+        destino = f"{raiz}-{int(time.time())}{e}"
+
+    digitar(chat)
+    ok, detalhe = _baixar_arquivo(file_id, destino)
+    if not ok:
+        responder(chat, f"Nao consegui baixar o arquivo: {detalhe}")
+        return True
+
+    r = _indexar()
+    if r.get("erro"):
+        responder(
+            chat,
+            f"Salvei {limpo}, mas a indexacao falhou: {r['erro']}\n\n"
+            f"O arquivo esta em {pasta}",
+        )
+        return True
+
+    # diz o que entrou de fato, lendo o relatorio por arquivo
+    detalhe_arq = None
+    for d in r.get("detalhe") or []:
+        if d.get("arquivo") == limpo:
+            detalhe_arq = d
+            break
+
+    if detalhe_arq is None:
+        # pode ter entrado com outro nome (renomeado por duplicata)
+        for d in r.get("detalhe") or []:
+            if d.get("ok") and limpo in str(d.get("arquivo", "")):
+                detalhe_arq = d
+                break
+
+    trechos = (detalhe_arq or {}).get("trechos")
+    if trechos:
+        responder(
+            chat,
+            f"Estudei: {limpo}\n"
+            f"{trechos} trecho(s) guardado(s).\n\n"
+            f"Pergunte o que quiser sobre ele.",
+        )
+    elif detalhe_arq is not None:
+        responder(
+            chat,
+            f"Salvei {limpo}, mas nao saiu texto dele.\n\n"
+            f"Provavelmente e PDF escaneado (foto de papel) — esse precisa de OCR, "
+            f"que eu ainda nao faco.",
+        )
+    else:
+        n = r.get("indexados", 0)
+        responder(
+            chat,
+            f"Salvei {limpo}. Base agora com {n} documento(s) indexado(s).\n\n"
+            f"Se o texto nao saiu, pode ser PDF escaneado.",
+        )
+    return True
 
 
 def agente_no_ar() -> bool:
@@ -176,6 +339,11 @@ def rodar() -> None:
             if chat != permitido:
                 print(f"ignorei mensagem de chat não autorizado: {chat}", flush=True)
                 continue
+            # arquivo manda antes de texto: antes o bot ignorava documento
+            # em silencio e o usuario nao entendia por que nada acontecia
+            if receber_arquivo(chat, msg):
+                continue
+
             if not texto:
                 continue
 

@@ -285,6 +285,43 @@ def remover_ligacoes_repetidas(estado: dict) -> list[str]:
     return acoes
 
 
+def remover_delegacoes_repetidas(estado: dict) -> list[str]:
+    """
+    Mesma delegacao (mesma origem, mesmo destino, mesmo tipo): mantem uma.
+
+    FALTAVA: o tipo estava na lista TIPOS_CORRIGIVEIS mas a funcao nunca foi
+    escrita. O diagnostico achava "delegacao repetida" e o botao de consertar
+    respondia "nada aqui para eu consertar" — promessa de um conserto que nao
+    existia.
+
+    O tipo entra na chave porque a mesma dupla pode delegar coisas diferentes
+    (diario e revisao sao duas delegacoes legitimas).
+    """
+    vistos: dict[tuple, str] = {}
+    manter: list[dict] = []
+    acoes = []
+
+    nomes = {m.get("id"): m.get("name") for m in estado.get("modules", [])}
+
+    for d in estado.get("delegations", []):
+        origem = d.get("fromModuleId") or ""
+        destino = d.get("toModuleId") or ""
+        tipo = normalizar(d.get("type") or "")
+        chave = (origem, destino, tipo)
+
+        if chave in vistos:
+            acoes.append(
+                f"delegacao repetida removida: "
+                f"{nomes.get(origem, origem)} -> {nomes.get(destino, destino)}"
+            )
+        else:
+            vistos[chave] = d.get("id", "")
+            manter.append(d)
+
+    estado["delegations"] = manter
+    return acoes
+
+
 def remover_orfas(estado: dict) -> list[str]:
     """Ligações e delegações apontando para parte inexistente."""
     ids = {m.get("id") for m in estado.get("modules", [])}
@@ -392,6 +429,7 @@ def planejar(estado: dict) -> list[str]:
     acoes = []
     acoes += juntar_partes(copia)
     acoes += remover_ligacoes_repetidas(copia)
+    acoes += remover_delegacoes_repetidas(copia)
     acoes += remover_orfas(copia)
     acoes += juntar_temas(copia)
     acoes += remover_sugestoes_duplicadas(copia)
@@ -430,6 +468,7 @@ def aplicar_correcoes() -> dict:
     feito = []
     feito += juntar_partes(estado)
     feito += remover_ligacoes_repetidas(estado)
+    feito += remover_delegacoes_repetidas(estado)
     feito += remover_orfas(estado)
     feito += juntar_temas(estado)
     feito += remover_sugestoes_duplicadas(estado)
@@ -635,6 +674,7 @@ def main() -> None:
     feito = []
     feito += juntar_partes(estado)
     feito += remover_ligacoes_repetidas(estado)
+    feito += remover_delegacoes_repetidas(estado)
     feito += remover_orfas(estado)
     feito += juntar_temas(estado)
     feito += remover_sugestoes_duplicadas(estado)

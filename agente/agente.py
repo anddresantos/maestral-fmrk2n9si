@@ -204,6 +204,103 @@ def _resposta_de_contagem(pedido: str) -> dict | None:
     }
 
 
+def _trechos_da_base(pedido: str, quantos: int = 4) -> dict | None:
+    """
+    Procura o pedido na base de conhecimento e devolve os trechos.
+
+    Isto e o que separa "chatbot que opina" de "assistente que sabe do seu
+    material": o texto que o usuario deu entra na conversa como FONTE, antes
+    do modelo. Ele responde dali, nao da memoria do treino.
+    """
+    try:
+        import base_conhecimento
+    except Exception:
+        return None
+
+    try:
+        r = base_conhecimento.buscar(pedido, quantos=quantos)
+    except Exception:
+        return None
+
+    if not r.get("ok") or not r.get("trechos"):
+        return None
+    return r
+
+
+_TERMOS_DISCO = (
+    "arquivo", "pasta", "downloads", "desktop", "documents", "documentos",
+    "pictures", "movies", "music", "quarentena", "duplicat", "espaco",
+    "disco", "ocupa", "tamanho", "grande", "apagar", "remover", "organiz",
+)
+
+
+def _fala_de_disco(pedido: str) -> bool:
+    """O pedido trata de arquivo, pasta ou espaco? Se nao, e conhecimento geral."""
+    t = (pedido or "").lower()
+    return any(termo in t for termo in _TERMOS_DISCO)
+
+
+def _consultar_externo(pedido: str) -> dict | None:
+    """
+    Nivel 3: quando a base local nao cobre, consulta uma IA de fora.
+
+    Desligado por padrao. Se estiver desligado, devolve None e o modelo local
+    responde — mesmo que a resposta seja "nao sei". Consulta paga nunca
+    acontece sem o usuario ter ligado.
+    """
+    try:
+        import externo
+    except Exception:
+        return None
+
+    try:
+        cfg = externo.estado()
+    except Exception:
+        return None
+    if not cfg.get("ativo"):
+        return None
+    if not cfg.get("chave_configurada"):
+        return {
+            "chapeu": "base externa",
+            "resposta": (
+                f"O nivel 3 esta ligado para {cfg['provedor']}, mas falta a chave. "
+                f"Coloque {cfg['provedor']} em ~/.maestral/chaves.env."
+            ),
+            "ferramentas_usadas": [],
+            "rodadas": 0,
+        }
+
+    try:
+        r = externo.perguntar(pedido)
+    except Exception as e:
+        return {
+            "chapeu": "base externa",
+            "resposta": f"Nao consegui consultar {cfg['provedor']}: {type(e).__name__}.",
+            "ferramentas_usadas": [],
+            "rodadas": 0,
+        }
+
+    if not r.get("ok"):
+        return {
+            "chapeu": "base externa",
+            "resposta": (
+                f"A base local nao cobre isso e a consulta externa falhou: {r.get('motivo')}."
+            ),
+            "ferramentas_usadas": [],
+            "rodadas": 0,
+        }
+
+    # a resposta tem que DIZER que veio de fora: o usuario precisa saber que
+    # aquilo nao e do material dele nem do modelo local.
+    return {
+        "chapeu": "base externa",
+        "resposta": f"{r['texto']}\n\n— resposta de {r['provedor']}, fora da sua base local",
+        "ferramentas_usadas": ["externo"],
+        "rodadas": 0,
+        "externo": True,
+    }
+
+
 def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
     """
     Roda o ciclo do agente para um pedido.
@@ -234,6 +331,54 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
 
     usadas = []
     resultados = []  # o que as ferramentas devolveram, para conferir numeros
+
+    # Base de conhecimento: se o material do usuario cobre o assunto, ele
+    # entra como FONTE, antes das ferramentas de disco — a pergunta costuma
+    # ser sobre conteudo, nao sobre tamanho de pasta.
+    base = _trechos_da_base(pedido)
+
+    # Quando a base NAO cobre de verdade, o nivel 3 entra.
+    #
+    # Ate agora o gatilho era "nao achou nada". O problema: material
+    # desatualizado ACHA — casa uma palavra solta e parece que cobre. Era
+    # exatamente o caso que ele descreveu ("o 3 quando o 1 estiver
+    # desatualizado"), e ele nunca disparava.
+    #
+    # Agora a busca devolve COBERTURA (fracao dos termos da pergunta que a
+    # base realmente tem). Abaixo de COBERTURA_MINIMA, a base nao serve de
+    # fonte para esta pergunta: pergunta para fora (se ligado) em vez de
+    # responder por cima do material velho.
+    COBERTURA_MINIMA = 0.5
+    base_cobre = bool(base) and base.get("cobertura", 1.0) >= COBERTURA_MINIMA
+
+    if not base_cobre:
+        externo = _consultar_externo(pedido)
+        if externo:
+            # se a base tinha algo mas fraco, deixa registrado para o usuario
+            if base:
+                externo["base_incompleta"] = {
+                    "cobertura": base.get("cobertura"),
+                    "faltou": base.get("faltou", []),
+                    "arquivos": sorted({t["arquivo"] for t in base.get("trechos", [])}),
+                }
+            return externo
+        base = None
+    if base:
+        fontes = [f"[{t['arquivo']} — trecho {t['ordem']}]\n{t['texto']}" for t in base["trechos"]]
+        mensagens.append(
+            {
+                "role": "system",
+                "content": (
+                    "TRECHOS DO MATERIAL DO USUARIO (fonte, use isto):\n\n"
+                    + "\n\n".join(fontes)
+                    + "\n\nResponda com base nestes trechos e diga de qual "
+                    "arquivo veio. Se os trechos nao responderem a pergunta, "
+                    "diga que o material nao cobre isso — nao complete com "
+                    "conhecimento proprio."
+                ),
+            }
+        )
+        usadas.append("base_conhecimento")
 
     if pre["resultados"]:
         resultados.extend(pre["resultados"])
@@ -292,12 +437,17 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
                 or _checar_contagem(conteudo, resultados)
             )
             if correcao is None and chapeu.get("ferramentas") and not usadas:
-                # recusou sem ler e sem afirmar nada sobre o disco: tambem e falha
-                correcao = (
-                    "Nao cheguei a olhar a pasta: respondi sem consultar nada. "
-                    'Tente de novo, ou use o botao "Ver arquivos acima de ... MB" na aba '
-                    "Arquivos, que lista direto sem passar por mim."
-                )
+                # So e falha quando o PEDIDO era sobre arquivo/pasta. Em 22/12
+                # 09:40 "qual a capital da Franca" caiu aqui e o agente
+                # respondeu "nao olhei a pasta" — mensagem sem sentido, porque
+                # nao havia pasta nenhuma no pedido. Sem isso, pergunta de
+                # conhecimento geral recebe uma confissao sobre disco.
+                if _pastas_no_pedido(pedido) or _fala_de_disco(pedido):
+                    correcao = (
+                        "Nao cheguei a olhar a pasta: respondi sem consultar nada. "
+                        'Tente de novo, ou use o botao "Ver arquivos acima de ... MB" na aba '
+                        "Arquivos, que lista direto sem passar por mim."
+                    )
             return {
                 "chapeu": chapeu_nome,
                 "resposta": correcao or conteudo,
@@ -674,6 +824,20 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 self._responder(500, {"erro": f"falha ao ler a varredura: {e}"})
             return
+        if self.path == "/ajustes":
+            try:
+                import ajustes
+                self._responder(200, ajustes.resumo())
+            except Exception as e:
+                self._responder(500, {"erro": f"falha nos ajustes: {type(e).__name__}: {e}"})
+            return
+        if self.path == "/base-estado":
+            try:
+                import base_conhecimento
+                self._responder(200, base_conhecimento.estado())
+            except Exception as e:
+                self._responder(500, {"erro": f"base indisponivel: {type(e).__name__}: {e}"})
+            return
         if self.path == "/corrigir-previa":
             try:
                 import corrigir
@@ -760,6 +924,9 @@ class Handler(BaseHTTPRequestHandler):
             "/restaurar-backup",
             "/varrer",
             "/remover-parte",
+            "/ajustes",
+            "/base-indexar",
+            "/base-buscar",
         ):
             self._responder(404, {"erro": "roteiro desconhecido"})
             return
@@ -768,6 +935,72 @@ class Handler(BaseHTTPRequestHandler):
             corpo = json.loads(self.rfile.read(tamanho).decode("utf-8"))
         except Exception:
             self._responder(400, {"erro": "corpo inválido, esperado JSON"})
+            return
+
+        # ajustes: a tela escolhe o que antes era script no Terminal.
+        if self.path == "/ajustes":
+            try:
+                import ajustes
+            except Exception as e:
+                self._responder(500, {"erro": f"modulo de ajustes indisponivel: {e}"})
+                return
+
+            acao = (corpo.get("acao") or "").strip()
+
+            if acao == "commit-intervalo":
+                r = ajustes.commit_definir(corpo.get("intervalo", ""))
+            elif acao == "commit-agora":
+                r = ajustes.commit_agora()
+            elif acao == "commit-previa":
+                r = ajustes.commit_previa()
+            elif acao == "externo-ativar":
+                r = ajustes.externo_definir(
+                    ativo=bool(corpo.get("ativo")),
+                    provedor=corpo.get("provedor") or None,
+                )
+            elif acao == "externo-chave":
+                r = ajustes.externo_chave(
+                    corpo.get("chave", ""), corpo.get("provedor", "claude")
+                )
+            elif acao == "externo-testar":
+                r = ajustes.externo_testar()
+            elif acao == "varredura-limite":
+                r = ajustes.varredura_definir(corpo.get("limite_mb", 300))
+            elif acao == "base-pasta":
+                try:
+                    import base_conhecimento as bc
+                    r = bc.definir_pasta(corpo.get("pasta", ""))
+                    if r.get("ok"):
+                        r["indexou"] = bc.indexar(recriar=True)
+                except Exception as e:
+                    r = {"erro": f"{type(e).__name__}: {e}"}
+            else:
+                r = {"erro": f"acao desconhecida: {acao}"}
+
+            self._responder(400 if "erro" in r else 200, r)
+            return
+
+        # base de conhecimento: indexar e buscar pela tela
+        if self.path == "/base-indexar":
+            try:
+                import base_conhecimento
+                r = base_conhecimento.indexar(recriar=bool(corpo.get("recriar")))
+                self._responder(200 if r.get("ok") else 400, r)
+            except Exception as e:
+                self._responder(500, {"erro": f"falha ao indexar: {type(e).__name__}: {e}"})
+            return
+
+        if self.path == "/base-buscar":
+            try:
+                import base_conhecimento
+                pergunta = (corpo.get("pergunta") or "").strip()
+                if not pergunta:
+                    self._responder(400, {"erro": "pergunta vazia"})
+                    return
+                r = base_conhecimento.buscar(pergunta, int(corpo.get("quantos") or 5))
+                self._responder(200 if r.get("ok") else 404, r)
+            except Exception as e:
+                self._responder(500, {"erro": f"falha na busca: {type(e).__name__}: {e}"})
             return
 
         # propor: a tela pede a proposta direto, sem passar pelo modelo.
@@ -810,12 +1043,10 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         # varrer: examina as pastas e grava o retrato. NAO move nem apaga nada.
-        # limite_mb vem da tela (10, 50, 100 ou 300). Sem ele, 300.
         if self.path == "/varrer":
             try:
                 import varredura
-                limite = corpo.get("limite_mb")
-                resultado = varredura.varrer(ferramentas, limite_mb=limite)
+                resultado = varredura.varrer(ferramentas)
             except Exception as e:
                 self._responder(500, {"erro": f"falha na varredura: {type(e).__name__}: {e}"})
                 return
