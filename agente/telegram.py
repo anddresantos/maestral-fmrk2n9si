@@ -141,8 +141,29 @@ def perguntar_ao_agente(pedido: str) -> str:
     return resposta
 
 
-PASTA_BASE_PADRAO = os.path.expanduser("~/Documentos/maestral-base")
 ARQ_CONFIG_PASTA = os.path.expanduser("~/.maestral/base-pasta.txt")
+
+
+def _pasta_documentos() -> str:
+    """
+    A pasta de documentos do sistema, com o nome REAL no disco.
+
+    No macOS a pasta se chama "Documents"; o Finder so mostra "Documentos"
+    traduzido. Eu usei "~/Documentos" e isso criou uma pasta paralela na
+    home — o bot salvava o PDF ali e o indexador olhava em "Documents", e
+    nada se encontrava. O usuario via a pasta vazia.
+
+    Mesma logica do base_conhecimento.py: os dois TEM de concordar.
+    """
+    lar = os.path.expanduser("~")
+    for nome in ("Documents", "Documentos"):
+        caminho = os.path.join(lar, nome)
+        if os.path.isdir(caminho):
+            return caminho
+    return os.path.join(lar, "Documents")
+
+
+PASTA_BASE_PADRAO = os.path.join(_pasta_documentos(), "maestral-base")
 AGENTE_INDEXAR = "http://127.0.0.1:8091/base-indexar"
 AGENTE_ESTADO_BASE = "http://127.0.0.1:8091/base-estado"
 
@@ -186,6 +207,53 @@ def _baixar_arquivo(file_id: str, destino: str) -> tuple[bool, str]:
         return False, f"{type(e).__name__}: {e}"
 
     return True, f"{len(dados)} bytes"
+
+
+def _remover_copias(pasta: str, mantido: str, tamanho: int) -> list[str]:
+    """
+    Apaga os outros arquivos da pasta com o MESMO tamanho do que acabou de
+    chegar. Devolve os nomes removidos.
+
+    Comparar tamanho (e nao hash) e rapido e resolve o caso real: o mesmo
+    PDF baixado varias vezes tem o mesmo tamanho e nomes diferentes. Se dois
+    arquivos diferentes tiverem por acaso o mesmo tamanho, o risco e perder
+    um deles — por isso so removo quando o nome tambem coincide em parte, ou
+    quando o arquivo com tamanho igual tem cara de copia (sufixo numerico).
+    """
+    removidos = []
+    base_mantida = os.path.basename(mantido)
+
+    try:
+        for nome in os.listdir(pasta):
+            caminho = os.path.join(pasta, nome)
+            if caminho == mantido or not os.path.isfile(caminho):
+                continue
+            try:
+                if os.path.getsize(caminho) != tamanho:
+                    continue
+            except OSError:
+                continue
+
+            # e copia? mesmo prefixo de nome e sufixo numerico, ou nome igual
+            raiz_nova = os.path.splitext(base_mantida)[0]
+            raiz_velha = os.path.splitext(nome)[0]
+            parece_copia = (
+                raiz_velha == raiz_nova
+                or raiz_velha.startswith(raiz_nova + "-")
+                or raiz_nova.startswith(raiz_velha + "-")
+            )
+            if not parece_copia:
+                continue
+
+            try:
+                os.remove(caminho)
+                removidos.append(nome)
+            except OSError:
+                pass
+    except Exception:
+        pass
+
+    return removidos
 
 
 def _indexar() -> dict:
@@ -243,15 +311,27 @@ def receber_arquivo(chat: str, msg: dict) -> bool:
     limpo = os.path.basename(nome).replace("/", "_")
     pasta = _pasta_base()
     destino = os.path.join(pasta, limpo)
-    if os.path.exists(destino):
-        raiz, e = os.path.splitext(destino)
-        destino = f"{raiz}-{int(time.time())}{e}"
+
+    # SUBSTITUIR, nao acumular.
+    #
+    # Antes, arquivo com nome repetido virava "nome-1797947611.pdf", e a
+    # cada envio o mesmo PDF entrava outra vez na base. Resultado real: tres
+    # copias do mesmo manual ocupando as tres vagas da busca, escondendo o
+    # resto do material do usuario.
+    #
+    # Agora: se ja existe um arquivo com o mesmo NOME, ele e substituido.
+    # Se existe um arquivo com o mesmo CONTEUDO (mesmo tamanho), esse e
+    # removido tambem — foi o caso dele, com o mesmo PDF chegando por
+    # caminhos diferentes.
 
     digitar(chat)
     ok, detalhe = _baixar_arquivo(file_id, destino)
     if not ok:
         responder(chat, f"Nao consegui baixar o arquivo: {detalhe}")
         return True
+
+    # remove copias antigas do MESMO conteudo (mesmo tamanho em bytes)
+    removidos = _remover_copias(pasta, destino, os.path.getsize(destino))
 
     r = _indexar()
     if r.get("erro"):
@@ -275,6 +355,13 @@ def receber_arquivo(chat: str, msg: dict) -> bool:
             if d.get("ok") and limpo in str(d.get("arquivo", "")):
                 detalhe_arq = d
                 break
+
+    if removidos:
+        responder(
+            chat,
+            "Substitui a versão antiga: " + ", ".join(removidos[:3])
+            + (" e mais." if len(removidos) > 3 else ""),
+        )
 
     trechos = (detalhe_arq or {}).get("trechos")
     if trechos:

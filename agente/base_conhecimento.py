@@ -588,6 +588,24 @@ def buscar(pergunta: str, quantos: int = 5) -> dict:
             k1, b = 1.5, 0.75
             pontos += idf * (freq * (k1 + 1)) / (freq + k1 * (1 - b + b * tam / media_len))
             acertos.append(termo)
+        # O NOME DO ARQUIVO CONTA.
+        #
+        # Caso real: o OCR da "Lista Material EPAH FRESNO 2026" so pegou o
+        # conteudo da tabela e perdeu o titulo. A pergunta "o que tem na
+        # lista de material do Fresno" casava apenas "fresno" — as palavras
+        # "lista" e "material" estavam SO no nome do arquivo. Cobertura 0,33,
+        # abaixo do corte, e o agente respondia "a lista esta vazia" com o
+        # documento ali, indexado.
+        #
+        # Nome de arquivo e informacao que eu ja tenho e estava jogando fora.
+        # Ele entra com peso menor que o texto (0,6), para nao competir com
+        # trecho de verdade, mas suficiente para dizer DO QUE o documento trata.
+        do_nome = set(_palavras(nome))
+        for termo in termos:
+            if termo in do_nome and termo not in acertos:
+                pontos += 0.6 * math.log(1 + total / 2)
+                acertos.append(termo)
+
         if pontos > 0:
             pontuados.append({
                 "pontos": round(pontos, 3),
@@ -623,11 +641,45 @@ def buscar(pergunta: str, quantos: int = 5) -> dict:
         "ok": True,
         "pergunta": pergunta,
         "encontrados": len(pontuados),
-        "trechos": pontuados[:quantos],
+        "trechos": _sem_arquivo_repetido(pontuados, quantos),
         "cobertura": round(cobertura, 2),
         "termos": terms_unicos,
         "faltou": [x for x in terms_unicos if x not in achados],
     }
+
+
+def _sem_arquivo_repetido(pontuados: list[dict], quantos: int) -> list[dict]:
+    """
+    Devolve os melhores trechos sem deixar um arquivo ocupar todas as vagas.
+
+    Isto existe porque o mesmo PDF entrou tres vezes na base (copias com
+    nomes diferentes: manual.pdf, manual-1797947611.pdf...). A busca
+    devolvia os tres trechos do MESMO documento e nenhum dos outros — o
+    material que estava certo ficava invisivel.
+
+    Regra: primeiro uma passada pegando o melhor de cada arquivo. Se ainda
+    sobrarem vagas, completa com o restante na ordem de pontos.
+    """
+    escolhidos = []
+    ja_usados = set()
+
+    for t in pontuados:
+        if len(escolhidos) >= quantos:
+            break
+        if t["arquivo"] in ja_usados:
+            continue
+        escolhidos.append(t)
+        ja_usados.add(t["arquivo"])
+
+    if len(escolhidos) < quantos:
+        for t in pontuados:
+            if len(escolhidos) >= quantos:
+                break
+            if t in escolhidos:
+                continue
+            escolhidos.append(t)
+
+    return escolhidos[:quantos]
 
 
 def estado() -> dict:

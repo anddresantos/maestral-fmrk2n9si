@@ -263,8 +263,8 @@ def _consultar_externo(pedido: str) -> dict | None:
         return {
             "chapeu": "base externa",
             "resposta": (
-                f"O nivel 3 esta ligado para {cfg['provedor']}, mas falta a chave. "
-                f"Coloque {cfg['provedor']} em ~/.maestral/chaves.env."
+                f"O nível 3 está ligado para {cfg['provedor']}, mas falta a chave. "
+                f"Cole a chave na aba Ajustes do app, em Arquivos."
             ),
             "ferramentas_usadas": [],
             "rodadas": 0,
@@ -275,7 +275,7 @@ def _consultar_externo(pedido: str) -> dict | None:
     except Exception as e:
         return {
             "chapeu": "base externa",
-            "resposta": f"Nao consegui consultar {cfg['provedor']}: {type(e).__name__}.",
+            "resposta": f"Não consegui consultar {cfg['provedor']}: {type(e).__name__}.",
             "ferramentas_usadas": [],
             "rodadas": 0,
         }
@@ -284,7 +284,7 @@ def _consultar_externo(pedido: str) -> dict | None:
         return {
             "chapeu": "base externa",
             "resposta": (
-                f"A base local nao cobre isso e a consulta externa falhou: {r.get('motivo')}."
+                f"Seu material não cobre isso e a consulta externa falhou: {r.get('motivo')}."
             ),
             "ferramentas_usadas": [],
             "rodadas": 0,
@@ -348,13 +348,18 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
     # base realmente tem). Abaixo de COBERTURA_MINIMA, a base nao serve de
     # fonte para esta pergunta: pergunta para fora (se ligado) em vez de
     # responder por cima do material velho.
-    COBERTURA_MINIMA = 0.5
+    # 0.3 e nao 0.5: com o nome do arquivo entrando na busca (feito no
+    # base_conhecimento), 0.33 ja e sinal forte de que o documento trata do
+    # assunto. Em 0.5 uma pergunta com tres palavras de conteudo exigia duas
+    # — e "lista de material do Fresno" (que casa no NOME do arquivo) era
+    # descartada, fazendo o agente dizer "a lista esta vazia" com o
+    # documento indexado.
+    COBERTURA_MINIMA = 0.3
     base_cobre = bool(base) and base.get("cobertura", 1.0) >= COBERTURA_MINIMA
 
     if not base_cobre:
         externo = _consultar_externo(pedido)
         if externo:
-            # se a base tinha algo mas fraco, deixa registrado para o usuario
             if base:
                 externo["base_incompleta"] = {
                     "cobertura": base.get("cobertura"),
@@ -362,6 +367,23 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
                     "arquivos": sorted({t["arquivo"] for t in base.get("trechos", [])}),
                 }
             return externo
+
+        # Sem nivel 3 ligado: NAO dizer "a base esta vazia" quando ela tem
+        # material. Sao coisas diferentes, e confundir as duas faz o usuario
+        # achar que perdeu os arquivos.
+        if base and base.get("trechos"):
+            arquivos = sorted({t["arquivo"] for t in base["trechos"]})
+            nomes = ", ".join(arquivos[:3]) + (" e mais" if len(arquivos) > 3 else "")
+            return {
+                "chapeu": chapeu_nome,
+                "resposta": (
+                    f"Não achei isso no seu material. O mais próximo que tenho é "
+                    f"{nomes} — quer que eu procure ali?"
+                ),
+                "ferramentas_usadas": ["base_conhecimento"],
+                "rodadas": 0,
+            }
+
         base = None
     if base:
         fontes = [f"[{t['arquivo']} — trecho {t['ordem']}]\n{t['texto']}" for t in base["trechos"]]
@@ -444,9 +466,8 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
                 # conhecimento geral recebe uma confissao sobre disco.
                 if _pastas_no_pedido(pedido) or _fala_de_disco(pedido):
                     correcao = (
-                        "Nao cheguei a olhar a pasta: respondi sem consultar nada. "
-                        'Tente de novo, ou use o botao "Ver arquivos acima de ... MB" na aba '
-                        "Arquivos, que lista direto sem passar por mim."
+                        "Respondi sem olhar a pasta, então não vale. "
+                        "Me peça de novo que eu abro os arquivos antes."
                     )
             return {
                 "chapeu": chapeu_nome,
@@ -489,8 +510,8 @@ def atender(pedido: str, modelo: str, chapeu_nome: str | None = None) -> dict:
     # estourou o teto de rodadas
     return {
         "chapeu": chapeu_nome,
-        "resposta": "Parei: não cheguei a uma resposta em "
-        f"{MAX_RODADAS} rodadas. O pedido pode estar amplo demais — tente ser mais específico.",
+        "resposta": "Não consegui fechar essa. Me faça uma pergunta mais "
+        "específica que eu tento de novo.",
         "ferramentas_usadas": usadas,
         "rodadas": MAX_RODADAS,
         "incompleto": True,
@@ -596,10 +617,8 @@ def _checar_numeros(resposta: str, resultados: list) -> str | None:
         )
         if not achou:
             return (
-                "Nao confio no que eu ia responder: citei um tamanho que nenhuma "
-                "ferramenta me devolveu. Nada aqui veio de leitura de verdade. "
-                'Use o botao "Ver arquivos acima de ... MB" na aba Arquivos, '
-                "que lista direto sem passar por mim."
+                "Não vou responder isso: eu ia citar um tamanho que não conferi "
+                "em lugar nenhum. Me peça de novo e eu olho a pasta primeiro."
             )
 
     return None
@@ -658,10 +677,8 @@ def _checar_contagem(resposta: str, resultados: list) -> str | None:
         return None
 
     return (
-        "Nao confio no que eu ia responder: dei uma contagem que nenhuma ferramenta "
-        "me devolveu. Nada aqui veio de leitura de verdade. "
-        'Use o botao "Ver arquivos acima de ... MB" na aba Arquivos, '
-        "que lista direto sem passar por mim."
+        "Não vou responder isso: eu ia dar uma contagem que não conferi. "
+        "Me peça de novo e eu conto de verdade."
     )
 
 
@@ -689,9 +706,8 @@ def _checar_sem_ferramenta(resposta: str, ferramentas_usadas: list, chapeu: dict
         return None
 
     return (
-        "Não respondi com dados de verdade: falei de arquivos sem ter lido a pasta. "
-        "Tente de novo — ou use o botão \"Ver arquivos acima de ... MB\" na aba Arquivos, "
-        "que lista direto sem passar por mim."
+        "Não respondi de verdade: falei dos seus arquivos sem ter aberto a pasta. "
+        "Me pergunte outra vez que eu olho antes de responder."
     )
 
 
@@ -716,9 +732,8 @@ def _checar_mentira(resposta: str, ferramentas_usadas: list, chapeu: dict) -> st
         return None
 
     return (
-        "Nao propus nada nesta resposta. Eu ia dizer que tinha proposto, mas nao chamei "
-        "a ferramenta que registra a proposta — entao nada apareceu na sua aba Arquivos. "
-        "Tente de novo com o nome exato do arquivo, ou peca para eu listar a pasta primeiro."
+        "Não propus nada, então não apareceu nada na sua lista. "
+        "Me diga o nome exato do arquivo, ou peça para eu listar a pasta primeiro."
     )
 
 
