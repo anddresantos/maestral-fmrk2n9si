@@ -985,7 +985,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 import base_conhecimento
                 r = base_conhecimento.indexar(recriar=bool(corpo.get("recriar")))
-                self._responder(200 if r.get("ok") else 400, r)
+                # SEMPRE 200: o pedido foi atendido, mesmo que nenhum arquivo
+                # tenha dado texto. Antes eu devolvia 400 quando ok=False, e
+                # isso fazia o bot mostrar "HTTP Error 400" em vez do motivo
+                # real ("sem texto util — digitalizado?"). 400 e para pedido
+                # malformado, nao para "esse PDF nao tem texto".
+                self._responder(200, r)
             except Exception as e:
                 self._responder(500, {"erro": f"falha ao indexar: {type(e).__name__}: {e}"})
             return
